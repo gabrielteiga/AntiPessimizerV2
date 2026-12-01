@@ -8,7 +8,7 @@ ETW e lançamento instrumentado com contagens reais de chamadas, tempos e média
 
 ## Estado atual
 
-Revisado em 27 de novembro de 2026.
+Revisado em 1 de dezembro de 2026.
 
 | Capacidade | Implementação e evidência |
 |---|---|
@@ -21,7 +21,8 @@ Revisado em 27 de novembro de 2026.
 | Memória e sincronização | MOVS/STOS com frame/unwind verificado e operações LOCK de memória; testes de cópia/preenchimento, compare/exchange de 64/128 bits e contador compartilhado |
 | Captura/retomada SEH | Tabelas CRT reconhecidas e scopes Delphi catch-all/finally e capturas tipadas com handler/resolvedor conferidos são traduzidos para a cópia; testes Windows de captura, recursão, continuação e cleanup com exceção |
 | Tail calls diretas | Chamador sem handler pode saltar para outro método selecionado após restauração conferida da pilha (ADD/LEA e POPs); testes Windows exigem seis argumentos, recursão mútua e unwind de toda a cadeia |
-| Tail calls indiretas | O chamador sem frame ou handler pode saltar via R11 para um destino calculado por LEA ou escolher entre dois destinos comprovados com CMOV. O teste Windows confere argumentos, contagens, tempos e unwind |
+| Tail calls indiretas | O chamador sem handler pode saltar via registrador volátil para uma entrada estática calculada por LEA/MOV, com restauração de frame conferida. Sem frame, CMOV escolhe entre duas entradas selecionadas. O teste Windows confere argumentos, contagens, tempos e unwind |
+| Endereços absolutos sob ASLR | Relocações DIR64 inteiras em MOV r64,imm64 e MOV do acumulador com endereço moffs64 seguem a base carregada; writes de registradores preservados continuam exigindo frame/unwind válido |
 | Métodos maiores | Até 8 KiB de código por procedimento, com alocação limitada de 32 KiB para código/metadados; integração Windows exige retornos e unwind reais |
 | Estado SSE | Probes preservam controle/status MXCSR dos callbacks; setter/getter instrumentados conferem os quatro modos de arredondamento |
 | Preferências da janela | Restaura EXE, filtro de resultados, busca de procedimentos, unidades selecionadas independentemente e unidade de tempo por usuário ao reabrir |

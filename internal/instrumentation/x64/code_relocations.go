@@ -78,20 +78,36 @@ func volatileTailRegister(reg x86asm.Reg) bool {
 
 func absoluteMoveLiteral(code []byte, inst x86asm.Inst) bool {
 	reg, ok := inst.Args[0].(x86asm.Reg)
-	return ok && volatileTailRegister(reg) && inst.Op == x86asm.MOV && inst.Len == 10 &&
+	return ok && reg >= x86asm.RAX && reg <= x86asm.R15 && reg != x86asm.RSP && inst.Op == x86asm.MOV && inst.Len == 10 &&
 		len(code) >= 10 && (code[0] == 0x48 || code[0] == 0x49) && code[1] >= 0xb8 && code[1] <= 0xbf
 }
 
+// The accumulator-only moffs64 form encodes an absolute address, not a RIP
+// displacement. Address-size/segment overrides and narrow forms are not covered.
+func absoluteMoveMemory(code []byte, inst x86asm.Inst) bool {
+	if len(code) < 10 || inst.Len != 10 || inst.Op != x86asm.MOV || inst.MemBytes != 8 || code[0] != 0x48 {
+		return false
+	}
+	memoryOperand := 1
+	if code[1] == 0xa3 {
+		memoryOperand = 0
+	} else if code[1] != 0xa1 {
+		return false
+	}
+	mem, ok := inst.Args[memoryOperand].(x86asm.Mem)
+	return ok && mem.Base == 0 && mem.Index == 0 && mem.Segment == 0 && inst.Args[1-memoryOperand] == x86asm.RAX
+}
+
 // Windows rebases instruction immediates before the installer compares Source.
-// Admit only a whole MOV r64,imm64 operand with one exact DIR64 entry and an
-// image-relative pointer. Relocations in opcode/displacement/partial operands
+// Admit only a whole MOV r64,imm64 or accumulator moffs64 operand with one
+// exact DIR64 entry and an image-relative pointer. Relocations in opcode/RIP-displacement/partial operands
 // are rejected. Verified embedded tables retain their own relocation path.
 func (p *PEImage) rebaseCodeLiterals(rva uint32, code, body []byte, loaded uint64, prefix int, table *indexedJumpTable) error {
 	if len(p.relocations) == 0 {
 		return nil
 	}
 	fail := func() error {
-		return fmt.Errorf("%w: code relocation requires a complete image-relative MOV r64,imm64 DIR64 literal", ErrUnsupported)
+		return fmt.Errorf("%w: code relocation requires a complete image-relative MOV imm64/moffs64 DIR64 operand", ErrUnsupported)
 	}
 	lower := uint32(0)
 	if rva >= 7 {
@@ -129,7 +145,7 @@ func (p *PEImage) rebaseCodeLiterals(rva uint32, code, body []byte, loaded uint6
 			return fail()
 		}
 		offset := at - prefix + 2
-		if pending[offset] && absoluteMoveLiteral(body[at:], inst) {
+		if pending[offset] && (absoluteMoveLiteral(body[at:], inst) || absoluteMoveMemory(body[at:], inst)) {
 			old := binary.LittleEndian.Uint64(code[offset:])
 			if old < p.preferredBase || old-p.preferredBase >= uint64(p.imageSize) {
 				return fail()
