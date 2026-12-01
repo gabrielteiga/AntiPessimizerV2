@@ -87,6 +87,11 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    A taxa de 30 chamadas por segundo foi definida pelo ritmo da carga.
    [Execução e relatório bruto](https://github.com/gabrielteiga/AntiPessimizerV2/actions/runs/45257756767).
 
+   Um ensaio adicional na DLL Delphi fixada compara cinco rodadas pareadas do
+   construtor com retorno normal/falha, aquecimento e ordem alternada. Confere
+   contagens e guarda QPC/afinidade brutos, excluindo drenagem/consumidor Go.
+   Esse custo restrito do bridge não substitui o overhead da aplicação própria.
+
    O ensaio automatizado de Delphi 10.4 prepara a mesma comparação de custo e
    operação prolongada. A evidência em Delphi depende da execução no runner
    licenciado. O relatório mantém os resultados medidos de cada modo. Sampling

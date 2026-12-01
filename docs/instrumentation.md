@@ -1222,3 +1222,25 @@ instrumentado com esse mesmo build derivado: construtor/catch/reraise, captura
 Exception/EReadError na worker e busca aninhada com quatro frames. As métricas
 usam o hash da imagem derivada; relatórios separados guardam também hash fonte,
 offsets de divisão e `compiler_emitted_metadata=false`.
+
+### Custo pareado no construtor Delphi da referência
+
+O ensaio `TestReferenceDelphiPairedInstrumentedCost` usa o mesmo construtor e
+handler real da DLL fixada, sem alterar a imagem. Fixa a thread em uma CPU
+permitida, aquece original e cópia e executa cinco rodadas de 20 pares normal/falha
+em cada modo, alternando a ordem baseline/instrumentado. Cada par contém duas
+chamadas, com os mesmos argumentos, efeitos no objeto e exceção esperada.
+
+QPC cerca somente o loop de pares. A drenagem síncrona ocorre depois do bloco;
+o teste guarda frequência, afinidade, ordem e ticks brutos em
+`reference-delphi-cost.json`. As métricas incluem os cinco pares de aquecimento
+instrumentado: 210 chamadas, 105 retornos e 105 unwinds, sem frames abertos,
+abandonados ou perdas. Os intervalos medidos excluem esse aquecimento. Não dividir
+o tempo de um par como se os caminhos normal e excepcional custassem o mesmo.
+
+O valor inclui probes, callbacks, tracking de frames, publicação no ring e bridge
+SEH, além do harness de verificação comum aos dois modos. Não inclui drenagem,
+transporte, consumidor Go ou interface. Não estima o overhead de uma aplicação
+inteira nem certifica Delphi 10.4; o compilador e a carga próprios continuam no
+#61. Não há limiar artificial de desempenho para aprovar o runner: resultados e
+contagens precisam coincidir, e os custos brutos ficam disponíveis por rodada.
