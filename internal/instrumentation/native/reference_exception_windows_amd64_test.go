@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -44,13 +45,51 @@ func TestReferenceDelphiInheritedScopeChains(t *testing.T) {
 	})
 }
 
-type referenceExceptionOptions struct{ typed, nested, inherited, cost bool }
+type referenceExceptionOptions struct {
+	typed, nested, inherited, cost bool
+	enduranceSeconds               int
+}
+type referenceResourceSample struct {
+	QPC             uint64 `json:"qpc"`
+	Calls           uint64 `json:"calls"`
+	CallTicks       uint64 `json:"call_ticks"`
+	PrivateBytes    uint64 `json:"private_bytes"`
+	WorkingSetBytes uint64 `json:"working_set_bytes"`
+	User100ns       uint64 `json:"user_100ns"`
+	Kernel100ns     uint64 `json:"kernel_100ns"`
+	Handles         uint64 `json:"handles"`
+}
+type referenceEnduranceReport struct {
+	Seconds          uint32 `json:"seconds_per_mode"`
+	ClockHz          uint64 `json:"clock_hz"`
+	AffinityMask     uint64 `json:"affinity_mask"`
+	WarmupPairs      uint32 `json:"warmup_pairs"`
+	CallsPerSecond   uint32 `json:"calls_per_second"`
+	ResidentBaseline bool   `json:"adapter_resident_in_baseline"`
+	Modes            []struct {
+		Instrumented bool                      `json:"instrumented"`
+		Samples      []referenceResourceSample `json:"samples"`
+	} `json:"modes"`
+}
+
+func TestReferenceDelphiInstrumentedEndurance(t *testing.T) {
+	seconds := 6
+	if value := os.Getenv("AP_REFERENCE_DELPHI_ENDURANCE_SECONDS"); value != "" {
+		var err error
+		seconds, err = strconv.Atoi(value)
+		if err != nil || seconds < 6 || seconds > 7200 {
+			t.Fatal("reference endurance duration must be 6..7200 seconds")
+		}
+	}
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{enduranceSeconds: seconds})
+}
 
 func TestReferenceDelphiPairedInstrumentedCost(t *testing.T) {
 	referenceDelphiExceptionCase(t, referenceExceptionOptions{cost: true})
 }
 func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOptions) {
 	typed, nested, inherited, cost := options.typed, options.nested, options.inherited, options.cost
+	endurance := options.enduranceSeconds
 	rva, size, style := uint32(0xa930), uint32(155), uint32(2)
 	returns, unwinds, caught, code, typedExceptions := uint32(100), uint32(100), uint32(104), uint32(0x0eedfade), uint32(0)
 	if typed {
@@ -65,6 +104,11 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	if cost {
 		entries, returns, unwinds, caught = 210, 105, 105, 209
 		baselinePairs, instrumentedPairs = 104, 105
+	}
+	if endurance > 0 {
+		n := uint32(endurance)
+		entries, returns, unwinds, caught = 10+n*30, 5+n*15, 5+n*15, 9+n*30
+		baselinePairs, instrumentedPairs = 4+n*15, 5+n*15
 	}
 	path := os.Getenv("AP_REFERENCE_DELPHI_DLL")
 	if path == "" {
@@ -101,7 +145,11 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		t.Fatal("controlled native reference child is required")
 	}
 	directory := filepath.Dir(lab)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	timeout := 20 * time.Second
+	if endurance > 0 {
+		timeout = time.Duration(endurance*2+60) * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	eventPath := filepath.Join(t.TempDir(), "original-delphi-events.bin")
 	child := exec.CommandContext(ctx, filepath.Join(directory, "APReferenceException.exe"), path, filepath.Join(directory, "APReferenceAdapter.dll"), eventPath)
@@ -111,6 +159,8 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		child.Args = append(child.Args, "nested")
 	} else if cost {
 		child.Args = append(child.Args, "cost")
+	} else if endurance > 0 {
+		child.Args = append(child.Args, "endurance", strconv.Itoa(endurance))
 	}
 	stdout, err := child.StdoutPipe()
 	if err != nil {
@@ -122,6 +172,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	}
 	var diagnostics bytes.Buffer
 	child.Stderr = &diagnostics
+	if endurance > 0 {
+		child.Stderr = io.MultiWriter(&diagnostics, os.Stderr)
+	}
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +187,11 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		}
 		t.Log(diagnostics.String())
 	}()
-	reader := bufio.NewReader(io.LimitReader(stdout, 16<<10))
+	textLimit := int64(16 << 10)
+	if endurance > 0 {
+		textLimit += int64(endurance+1) * 2 * 512
+	}
+	reader := bufio.NewReader(io.LimitReader(stdout, textLimit))
 	line, err := reader.ReadBytes('\n')
 	if err != nil {
 		t.Fatal("original baseline did not complete", err)
@@ -220,7 +277,8 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		t.Fatal("real Delphi exception flow failed", readErr, waitErr, string(result))
 	}
 	var report struct {
-		Cost *struct {
+		Endurance *referenceEnduranceReport `json:"endurance,omitempty"`
+		Cost      *struct {
 			ClockHz       uint64 `json:"clock_hz"`
 			AffinityMask  uint64 `json:"affinity_mask"`
 			WarmupPairs   uint32 `json:"warmup_pairs"`
@@ -341,6 +399,11 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	} else if report.Cost != nil {
 		t.Fatal("unexpected cost measurements in ordinary reference case")
 	}
+	if endurance > 0 {
+		validateReferenceEndurance(t, report.Endurance, endurance, snapshot.Frequency)
+	} else if report.Endurance != nil {
+		t.Fatal("unexpected endurance measurements")
+	}
 	if output := os.Getenv("AP_REFERENCE_DELPHI_EXCEPTION_REPORT"); output != "" {
 		if typed {
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-typed.json")
@@ -349,6 +412,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		}
 		if cost {
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-cost.json")
+		}
+		if endurance > 0 {
+			output = filepath.Join(filepath.Dir(output), "reference-delphi-endurance.json")
 		}
 		if inherited {
 			kind := "catch"
@@ -392,6 +458,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		if cost {
 			name = "reference-delphi-cost-metrics.ndjson"
 		}
+		if endurance > 0 {
+			name = "reference-delphi-endurance-metrics.ndjson"
+		}
 		if err := os.WriteFile(filepath.Join(filepath.Dir(output), name), metrics.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -424,4 +493,29 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	}
 	t.Logf("real Delphi native Go metrics: calls=%d unwind=%d inclusive=%d exclusive=%d QPC ticks; mean=%.3f ns frequency=%d Hz", row.Calls, row.UnwoundCalls, row.InclusiveTicks, row.ExclusiveTicks, row.AverageInclusiveNS, snapshot.Frequency)
 	t.Logf("original Delphi EH/UH: %d baseline pairs, %d instrumented normal/fault pairs, original handler capture/resume/reraise, %d entry probes and %d returns", report.BaselinePairs, report.InstrumentedPairs, report.Entries, report.Returns)
+}
+
+func validateReferenceEndurance(t *testing.T, report *referenceEnduranceReport, seconds int, frequency uint64) {
+	t.Helper()
+	if report == nil || report.Seconds != uint32(seconds) || report.ClockHz != frequency || report.AffinityMask == 0 || report.AffinityMask&(report.AffinityMask-1) != 0 || report.WarmupPairs != 5 || report.CallsPerSecond != 30 || !report.ResidentBaseline || len(report.Modes) != 2 {
+		t.Fatal("invalid Delphi reference endurance protocol", report)
+	}
+	for index, mode := range report.Modes {
+		if mode.Instrumented != (index == 1) || len(mode.Samples) != seconds+1 {
+			t.Fatal("missing reference resource observations", index)
+		}
+		for i, sample := range mode.Samples {
+			if sample.Calls != uint64(i)*30 || sample.QPC == 0 || sample.PrivateBytes == 0 || sample.WorkingSetBytes == 0 || sample.Handles == 0 || i == 0 && sample.CallTicks != 0 {
+				t.Fatal("invalid reference resource sample", i, sample)
+			}
+			if i > 0 && (sample.QPC <= mode.Samples[i-1].QPC || sample.CallTicks <= mode.Samples[i-1].CallTicks || sample.User100ns < mode.Samples[i-1].User100ns || sample.Kernel100ns < mode.Samples[i-1].Kernel100ns) {
+				t.Fatal("reference clocks went backwards", i)
+			}
+		}
+		first, last := mode.Samples[0], mode.Samples[len(mode.Samples)-1]
+		if last.QPC-first.QPC < uint64(seconds)*frequency || last.Handles > first.Handles {
+			t.Fatal("reference duration or handle ownership changed", first, last)
+		}
+		t.Logf("real Delphi endurance instrumented=%t seconds=%d calls=%d paced_calls_per_second=%.3f private_growth=%d handles=%d->%d cpu_seconds=%.6f", mode.Instrumented, seconds, last.Calls, float64(last.Calls)*float64(frequency)/float64(last.QPC-first.QPC), int64(last.PrivateBytes)-int64(first.PrivateBytes), first.Handles, last.Handles, float64(last.User100ns-first.User100ns+last.Kernel100ns-first.Kernel100ns)/1e7)
+	}
 }

@@ -1,4 +1,7 @@
-param([string]$Output = (Join-Path $env:RUNNER_TEMP 'ap-reference-delphi'))
+param(
+    [string]$Output = (Join-Path $env:RUNNER_TEMP 'ap-reference-delphi'),
+    [ValidateRange(6,7200)][int]$EnduranceSeconds = 6
+)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Output | Out-Null
 $Output = (Resolve-Path $Output).Path
@@ -14,6 +17,7 @@ if ((Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant() -ne '1c1bf9288
 $env:AP_REFERENCE_DELPHI_DLL = $dll
 $env:AP_REFERENCE_DELPHI_REPORT = Join-Path $Output 'reference-delphi.json'
 $env:AP_REFERENCE_DELPHI_EXCEPTION_REPORT = Join-Path $Output 'reference-delphi-exceptions.json'
+$env:AP_REFERENCE_DELPHI_ENDURANCE_SECONDS = $EnduranceSeconds
 try {
     go test -v -count=1 -timeout=45s ./internal/instrumentation/x64 -run '^TestReferenceDelphi(ReviewedRoutinesPreserveNativeResults|StaticPlanCoverage|InheritedScopeChainsPreserveCode)$'
     if ($LASTEXITCODE -ne 0) { throw 'Reviewed original Delphi routines changed results after relocation' }
@@ -25,10 +29,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Derived inherited metadata changed real Delphi exception behavior' }
     go test -v -count=1 -timeout=45s ./internal/instrumentation/native -run '^TestReferenceDelphiPairedInstrumentedCost$'
     if ($LASTEXITCODE -ne 0) { throw 'Paired cost comparison changed real Delphi results or counts' }
+    go test -v -count=1 -timeout "$($EnduranceSeconds * 2 + 90)s" ./internal/instrumentation/native -run '^TestReferenceDelphiInstrumentedEndurance$'
+    if ($LASTEXITCODE -ne 0) { throw 'Real Delphi endurance changed calls, resources or exception behavior' }
     go test -v -count=32 -timeout=90s ./internal/instrumentation/native -run '^TestReferenceDelphiTypedHandlerCatchesWorkerReadFailure$'
     if ($LASTEXITCODE -ne 0) { throw 'Repeated Delphi typed handler validation failed' }
 } finally {
     Remove-Item Env:AP_REFERENCE_DELPHI_DLL -ErrorAction SilentlyContinue
     Remove-Item Env:AP_REFERENCE_DELPHI_REPORT -ErrorAction SilentlyContinue
+    Remove-Item Env:AP_REFERENCE_DELPHI_ENDURANCE_SECONDS -ErrorAction SilentlyContinue
     Remove-Item Env:AP_REFERENCE_DELPHI_EXCEPTION_REPORT -ErrorAction SilentlyContinue
 }

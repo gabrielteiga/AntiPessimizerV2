@@ -1244,3 +1244,28 @@ transporte, consumidor Go ou interface. Não estima o overhead de uma aplicaçã
 inteira nem certifica Delphi 10.4; o compilador e a carga próprios continuam no
 #61. Não há limiar artificial de desempenho para aprovar o runner: resultados e
 contagens precisam coincidir, e os custos brutos ficam disponíveis por rodada.
+
+### Operação prolongada com código Delphi da release fixada
+
+`Original Delphi endurance` executa no Windows hospedado sem instalar compilador.
+O input `seconds_per_mode` aceita 6..7200; o padrão é uma hora baseline e uma
+hora instrumentada. A CI comum executa o mesmo ensaio por seis segundos por modo.
+São 15 pares normal/falha por segundo, ou 30 chamadas/s por ritmo da carga,
+sem tratar essa taxa como capacidade máxima do profiler. O aquecimento
+instrumentado adiciona dez chamadas aos totais: `10 + 30 * segundos` calls,
+metade retornos e metade unwinds. Finalização exige zero perda/frames pendentes.
+
+Cada modo observa QPC, ticks do trabalho, chamadas, memória privada, working set,
+handles e CPU user/kernel em unidades explícitas de 100 ns a cada segundo. Os
+handles não podem terminar acima da observação inicial. Memória/CPU ficam
+registradas sem impor budgets artificiais. A thread usa uma CPU permitida.
+O host nativo, o adaptador, os rings e arrays de observação já estão residentes
+no baseline; o experimento mede crescimento e custo dos caminhos exercitados,
+sem incluir o consumidor Go/interface. O consumidor interpreta o arquivo de
+eventos depois da execução e confere os totais de chamadas e unwind.
+
+Relatórios `reference-delphi-endurance.json` e `...-metrics.ndjson` guardam os
+dados. A rotina e o handler continuam sendo os da DLL fixada; o ensaio não
+comprova uma versão nova de compilador nem substitui a aceitação #61. O workflow
+verifica o SHA de checkout e guarda os relatórios mesmo se outra verificação
+falhar. O teste longo só é anunciado como concluído depois do resultado real.
