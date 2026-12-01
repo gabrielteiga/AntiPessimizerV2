@@ -9,7 +9,7 @@ if (!$env:BDS -or !(Test-Path (Join-Path $env:BDS 'bin/dcc64.exe'))) {
     throw 'A licensed Delphi 10.4 Win64 build and its RAD Studio environment are required.'
 }
 if (!(Test-Path $image)) { throw 'The Symbols build of ProfilerLab.exe is required.' }
-$null = New-Item -ItemType Directory -Path $Output
+$null = New-Item -ItemType Directory -Force -Path $Output
 $Output = (Resolve-Path $Output).Path
 $cases = @(
     @{ Worker = 'A'; Symbol = 'CPUHotspotA'; Checksum = '269958183'; Phase = 'cpu_a' },
@@ -66,17 +66,24 @@ function Read-ExceptionReport([string]$Path) {
 }
 
 $baseline = Read-LabReport (Join-Path $lab 'logs/smoke-Symbols.tsv')
+$noSymbols = Read-LabReport (Join-Path $lab 'logs/smoke-NoSymbols.tsv')
+$noSymbolsImage = Join-Path $lab 'bin/NoSymbols/ProfilerLab.exe'
 $compilerPath = Join-Path $env:BDS 'bin/dcc64.exe'
 $os = Get-CimInstance Win32_OperatingSystem
+$candidate = & git -C $repository rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $candidate -notmatch '^[0-9a-f]{40}$') { throw 'Missing candidate identity.' }
 $manifest = [ordered]@{
+    candidate_sha = $candidate
     compiler_version = $baseline.Tags['compiler']
     compiler_build = (Get-Item $compilerPath).VersionInfo.FileVersion
     compiler_sha256 = (Get-FileHash $compilerPath -Algorithm SHA256).Hash.ToLowerInvariant()
     image_sha256 = (Get-FileHash $image -Algorithm SHA256).Hash.ToLowerInvariant()
+    no_symbols_image_sha256 = (Get-FileHash $noSymbolsImage -Algorithm SHA256).Hash.ToLowerInvariant()
     windows_edition = $os.Caption
     windows_version = $os.Version
 }
 Copy-Item (Join-Path $lab 'logs/smoke-Symbols.tsv') (Join-Path $Output 'baseline.tsv')
+$manifest | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $Output 'manifest.json') -Encoding utf8
 
 Push-Location $repository
 try {
@@ -89,12 +96,40 @@ try {
 
     $resolver = Join-Path $Output 'symresolve.exe'
     $inProbe = Join-Path $Output 'instrument.exe'
+    # Use the actual addresses from the second executable, not the Symbols RVA.
+    $noSymbolsArgs = @('--source', '--image', $noSymbolsImage, '--base', $noSymbols.Tags['module_base'])
+    foreach ($case in $cases) { $noSymbolsArgs += $noSymbols.Tags[$case.Symbol] }
+    $noSymbolsText = & $resolver @noSymbolsArgs 2> (Join-Path $Output 'no-symbols-stderr.txt')
+    $resolveExit = $LASTEXITCODE
+    $noSymbolsText | Set-Content (Join-Path $Output 'no-symbols-resolution.json') -Encoding utf8
+    if ($resolveExit -ne 0) { throw 'Cannot resolve the symbol-free Delphi image.' }
+    $fallback = ($noSymbolsText -join "`n") | ConvertFrom-Json
+    if ($fallback.procedure_count -ne 0 -or $fallback.PSObject.Properties['symbol_source'] -or
+        @($fallback.resolutions).Count -ne $cases.Count) {
+        throw 'The NoSymbols executable unexpectedly contains usable symbols.'
+    }
+    $noSymbolsBase = [Convert]::ToUInt64($noSymbols.Tags['module_base'].Substring(2), 16)
+    for ($index = 0; $index -lt $cases.Count; $index++) {
+        $row = $fallback.resolutions[$index]
+        $address = [Convert]::ToUInt64($noSymbols.Tags[$cases[$index].Symbol].Substring(2), 16)
+        if (!$row.in_image -or $address -lt $noSymbolsBase -or $row.PSObject.Properties['source'] -or
+            $row.location.status -ne 'unknown' -or $row.location.reason -ne 'no_symbol' -or
+            $row.location.module_id -ne "sha256:$($manifest.no_symbols_image_sha256)" -or
+            [Convert]::ToUInt64($row.location.rva.Substring(2), 16) -ne $address - $noSymbolsBase) {
+            throw 'Symbol-free Delphi fallback lost the observed module/RVA identity.'
+        }
+    }
+    $manifest['no_symbols_fallback_verified'] = $true
+    $manifest | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $Output 'manifest.json') -Encoding utf8
+
     $selectArgs = @('--image', $image, '--unit', 'LabWorkload')
     foreach ($case in $cases) {
         $selectArgs += @('--procedure', "LabWorkload.$($case.Symbol)")
     }
-    $catalogText = & $inProbe @selectArgs --list --check
-    if ($LASTEXITCODE -ne 0) { throw 'Delphi catalog preflight failed.' }
+    $catalogText = & $inProbe @selectArgs --list --check 2> (Join-Path $Output 'catalog-stderr.txt')
+    $catalogExit = $LASTEXITCODE
+    $catalogText | Set-Content (Join-Path $Output 'catalog.json') -Encoding utf8
+    if ($catalogExit -ne 0) { throw 'Delphi catalog preflight failed; see catalog.json.' }
     $catalog = ($catalogText -join "`n") | ConvertFrom-Json
     if (@($catalog.procedures).Count -ne 2 -or @($catalog.checks).Count -ne 2 -or
         $catalog.image_id -ne "sha256:$($manifest.image_sha256)") {
@@ -117,8 +152,10 @@ try {
             $resolveArgs += ('0x{0:x16}' -f [uint64]($address + $offset))
         }
     }
-    $resolvedText = & $resolver @resolveArgs
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve the original Delphi TD32 symbols under ASLR.' }
+    $resolvedText = & $resolver @resolveArgs 2> (Join-Path $Output 'symbols-stderr.txt')
+    $resolveExit = $LASTEXITCODE
+    $resolvedText | Set-Content (Join-Path $Output 'symbols-resolution.json') -Encoding utf8
+    if ($resolveExit -ne 0) { throw 'Cannot resolve the original Delphi TD32 symbols under ASLR.' }
     $resolved = ($resolvedText -join "`n") | ConvertFrom-Json
     $sources = foreach ($case in $cases) {
         $source = $resolved.resolutions | Where-Object {
@@ -174,8 +211,10 @@ try {
 
     $exceptionArgs = @('--image', $image, '--unit', 'LabWorkload',
         '--procedure', 'LabWorkload.RecursiveExceptionWork', '--procedure', 'LabWorkload.NestedExceptionWork')
-    $exceptionCatalogText = & $inProbe @exceptionArgs --list --check
-    if ($LASTEXITCODE -ne 0) { throw 'Delphi exception catalog preflight failed.' }
+    $exceptionCatalogText = & $inProbe @exceptionArgs --list --check 2> (Join-Path $Output 'exception-catalog-stderr.txt')
+    $catalogExit = $LASTEXITCODE
+    $exceptionCatalogText | Set-Content (Join-Path $Output 'exception-catalog.json') -Encoding utf8
+    if ($catalogExit -ne 0) { throw 'Delphi exception catalog preflight failed; see exception-catalog.json.' }
     $exceptionCatalog = ($exceptionCatalogText -join "`n") | ConvertFrom-Json
     if (@($exceptionCatalog.procedures).Count -ne 2 -or @($exceptionCatalog.checks).Count -ne 2 -or
         @($exceptionCatalog.checks | Where-Object plan_supported -ne $true).Count -ne 0 -or

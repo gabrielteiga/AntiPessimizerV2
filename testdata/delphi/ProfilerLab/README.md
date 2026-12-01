@@ -47,7 +47,8 @@ O workflow **Delphi 10.4 validation** usa um runner Windows x64 com RAD Studio
 rótulo `delphi-10-4`; o job depende de `dcc64.exe` e do ambiente do RAD Studio.
 Ele executa o build da fixture e segue com `scripts/test-delphi104.ps1`.
 
-O ensaio confere a versão do compilador informada pela própria fixture, compara
+O ensaio confere a versão do compilador informada pelas duas configurações, exige
+fallback sem símbolos no NoSymbols com módulo/RVA dos endereços observados, compara
 os RVAs do catálogo com os endereços observados sob ASLR e verifica arquivo e
 linha a partir dos símbolos do build. Depois lança o mesmo EXE com dois métodos
 selecionados. `--report` permite gravar o TSV do alvo lançado pelo coletor.
@@ -61,6 +62,16 @@ blocos `except` aninhados, com reraise no primeiro. Ambos os caminhos
 conferem quatro finalizadores. A captura exige oito chamadas recursivas,
 quatro saídas por unwind e um retorno normal da rotina que trata a falha.
 O workflow guarda os relatórios originais, instrumentados e as métricas.
+
+O checkout e a coleta identificam o SHA exato. Antes do build, os outputs de
+execuções anteriores são removidos. Mesmo quando o build ou a pré-validação
+falha, o artefato inclui `build-evidence.json`, os EXE/TDS/MAP e logs conhecidos
+que tiverem sido produzidos. O manifesto registra hashes e arquivos ausentes;
+catálogos JSON e stderr são preservados antes de validar o resultado do comando.
+A instalação/licença do Delphi não é copiada. Build parcial e coleta aprovada
+não são aceitação do compilador. Os gates de símbolos, execução e endurance
+continuam obrigatórios para concluir esta validação.
+
 
 Pushes na branch `test/delphi104-owned` executam o ensaio licenciado no SHA
 candidato e medem uma hora por modo. Em execução manual, o input
