@@ -4,8 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
-
-	"golang.org/x/arch/x86/x86asm"
 )
 
 const scopeDescriptorSize = 56
@@ -186,7 +184,7 @@ func scopePCMap(code []byte, flow leafBody, rva uint32, bodyRVA uint64) (func(ui
 	boundaries := map[uint32]bool{uint32(len(code)): true}
 	for at := 0; at < len(code); {
 		boundaries[uint32(at)] = true
-		inst, err := x86asm.Decode(code[at:], 64)
+		inst, err := decodeX64(code[at:])
 		if err != nil || inst.Len == 0 {
 			return fail()
 		}

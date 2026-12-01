@@ -173,3 +173,23 @@ concluída e fazer merge em outra com expected_head_sha. Conferir árvore/pós-m
 Download de artefato pelo CLI teve redirect 403; conector funcionou. Não usar
 download_file para File Service IDs. Manter Gabriel Teiga como autor/committer,
 user.useConfigOnly=true e hooks ativos; verificar SHA/trailers antes do push.
+
+## Gate de decoder após #123
+
+#123 integrado em `5fc6d23af8894e32dcfd45d63e76b05921e2ddc0`, árvore
+`ca88704f8b7548d30b8fd2d498cdc168664b14ab`, igual ao head aprovado
+`93822cb4c0b8fd03c279078b6bfc197ac95f1de3`. Os cinco checks passaram, incluindo
+smoke real de endurance seis segundos por modo. Pós-merge Go 46652577834 e
+owner 46652578373: conferir. O longo ainda precisa de dispatch/resultado real.
+
+Worktree `AntiPessimizerV2-vector-decode-guard`, branch
+`fix/reject-unverified-vector-decoding`: x86asm retornava VEX VMOVUPS como ADC
+escalar, permitindo loads/stores nos quatro planejadores. Teste reproduziu
+12 aceitações indevidas antes da correção. `decodeX64` centraliza todos os
+walkers de produção e recusa VEX/EVEX/XOP antes de usar operandos/tamanhos
+escalares; preserva SSE, POP legado e bytes vetoriais em imediatos. Não existe
+suporte AVX. Erros do decoder continuam ErrUnsupported. Testes/race/referência,
+vet e cross-build passaram; corpus aceito manteve as contagens anteriores.
+Exigir CI do SHA exato e pós-merge. Depois lançar Original Delphi endurance na
+main aprovada (3600 segundos por modo), guardar run/SHA e acompanhar sem declarar
+conclusão antecipada. Sincronizar #61 com main final em um push consolidado.

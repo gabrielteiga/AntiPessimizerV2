@@ -93,7 +93,7 @@ func verifiedLocalSaveBody(code, primary []byte, start int, local []byte) (int, 
 
 	var fragment []x86asm.Inst
 	for at := int(primary[1]); at < len(code); {
-		inst, err := x86asm.Decode(code[at:], 64)
+		inst, err := decodeX64(code[at:])
 		if err != nil || inst.Op == 0 || inst.Len == 0 || at+inst.Len > len(code) {
 			return fail()
 		}
@@ -223,7 +223,7 @@ func primarySaveLayout(code, info []byte) ([]byte, []chainedSavedRegister, bool)
 	var saves []chainedSavedRegister
 	ends := make(map[byte]x86asm.Inst)
 	for at := 0; at < int(info[1]); {
-		inst, err := x86asm.Decode(code[at:], 64)
+		inst, err := decodeX64(code[at:])
 		if err != nil || inst.Len == 0 {
 			return nil, nil, false
 		}
