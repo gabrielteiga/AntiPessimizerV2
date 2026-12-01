@@ -104,9 +104,10 @@ try {
     $noSymbolsText | Set-Content (Join-Path $Output 'no-symbols-resolution.json') -Encoding utf8
     if ($resolveExit -ne 0) { throw 'Cannot resolve the symbol-free Delphi image.' }
     $fallback = ($noSymbolsText -join "`n") | ConvertFrom-Json
-    if ($fallback.procedure_count -ne 0 -or $fallback.PSObject.Properties['symbol_source'] -or
+    # An empty TD32 carrier is allowed: it must not invent procedures or lines.
+    if ($fallback.procedure_count -ne 0 -or
         @($fallback.resolutions).Count -ne $cases.Count) {
-        throw 'The NoSymbols executable unexpectedly contains usable symbols.'
+        throw 'The NoSymbols executable unexpectedly resolves procedures or has missing observations.'
     }
     $noSymbolsBase = [Convert]::ToUInt64($noSymbols.Tags['module_base'].Substring(2), 16)
     for ($index = 0; $index -lt $cases.Count; $index++) {
