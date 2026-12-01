@@ -1173,3 +1173,15 @@ ponteiro absoluto e tail com restauração de pilha. O oráculo RtlVirtualUnwind
 confere também as fases do epílogo com LEA RAX e MOV absoluto. Testes portáveis
 conferem bases acima/abaixo da preferida, metadados inválidos, seleção incompleta,
 branches que pulam cargas e planos concorrentes sobre o mesmo snapshot.
+
+### Evidência de compilação da fixture Delphi
+
+`./scripts/collect-delphi104-evidence.ps1 -Output <diretório-novo>` preserva os
+outputs conhecidos da fixture própria `ProfilerLab`, inclusive se a compilação
+ou a instrumentação falhar. `build-evidence.json` identifica o checkout e cada
+arquivo copiado por tamanho/SHA-256; arquivos ausentes ficam explícitos.
+Apenas EXE/TDS/MAP e os logs conhecidos são elegíveis. A instalação do compilador
+e suas licenças não fazem parte da coleta. Links, arquivos acima de 64 MiB e
+destinos já existentes causam erro com manifesto diagnóstico. Use um diretório
+novo para cada execução. O teste público do coletor usa arquivos sintéticos;
+sua aprovação não demonstra compatibilidade com Delphi 10.4.
