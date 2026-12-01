@@ -1269,3 +1269,19 @@ dados. A rotina e o handler continuam sendo os da DLL fixada; o ensaio não
 comprova uma versão nova de compilador nem substitui a aceitação #61. O workflow
 verifica o SHA de checkout e guarda os relatórios mesmo se outra verificação
 falhar. O teste longo só é anunciado como concluído depois do resultado real.
+
+### Codificações vetoriais antes da validação escalar
+
+Todos os caminhos de decodificação do planejador passam pelo mesmo gate de
+codificação. VEX/EVEX/XOP ficam fora do subconjunto atual. A versão fixada de
+x86asm pode informar o tamanho de VMOVUPS, mas apresentar seus operandos como
+ADC escalar; isso não prova registradores, tamanho de acesso ou estado vetorial.
+A recusa acontece antes de construir plano, fingerprint de handler ou mapa de
+instruções/scopes. Falhas do decoder mantêm a classificação ErrUnsupported.
+
+O gate examina apenas os prefixos da instrução, após os prefixos legados/REX.
+Bytes C4/C5/62/8F em imediatos ou deslocamentos são dados e permanecem válidos.
+POP legado não é confundido com XOP. Regressões reproduziram a aceitação anterior
+nos quatro planejadores e agora exigem recusa de loads/stores VEX, EVEX e XOP,
+com controles positivos SSE e dados imediatos. Isso corrige uma aceitação falsa;
+não acrescenta suporte AVX nem muda o ABI nativo.

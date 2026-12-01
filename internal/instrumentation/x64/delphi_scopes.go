@@ -35,7 +35,7 @@ func (p *PEImage) handlerFingerprint(rva, size uint32, fingerprint string) bool 
 func normalizedHandlerFingerprint(code []byte) (string, bool) {
 	normalized := append([]byte(nil), code...)
 	for at := 0; at < len(code); {
-		inst, err := x86asm.Decode(code[at:], 64)
+		inst, err := decodeX64(code[at:])
 		if err != nil || inst.Op == 0 || inst.Len == 0 {
 			return "", false
 		}

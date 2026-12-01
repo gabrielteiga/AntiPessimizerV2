@@ -63,7 +63,7 @@ func verifiedTailEpilogues(code, info []byte) map[int]int {
 	}
 	var decoded []instruction
 	for at := 0; at < len(code); {
-		inst, err := x86asm.Decode(code[at:], 64)
+		inst, err := decodeX64(code[at:])
 		if err != nil || inst.Op == 0 || inst.Len < 1 || inst.Len > len(code)-at {
 			return nil
 		}

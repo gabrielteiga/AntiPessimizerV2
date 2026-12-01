@@ -398,7 +398,7 @@ func validateChainCode(code []byte, boundaries []int, gaps []chainGap) error {
 	start := 0
 	for _, end := range boundaries {
 		for start < end {
-			inst, err := x86asm.Decode(code[start:end], 64)
+			inst, err := decodeX64(code[start:end])
 			if err != nil || inst.Op == 0 || inst.Len == 0 || inst.Len > end-start {
 				return fmt.Errorf("%w: unwind chain boundary splits an instruction", ErrUnsupported)
 			}
@@ -517,7 +517,7 @@ func validatePrologueActions(code, info []byte) error {
 	stackActions := map[byte]bool{}
 	var depth int64
 	for at := 0; at < prologue; {
-		inst, err := x86asm.Decode(code[at:], 64)
+		inst, err := decodeX64(code[at:])
 		if err != nil || inst.Len == 0 || at+inst.Len > prologue {
 			return fail()
 		}
