@@ -170,6 +170,9 @@ func (p *PEImage) buildSelectedFunction(rva, size uint32, loadedBase, base, ente
 			body = table.plannerCode(code)
 		}
 	}
+	if err := p.rebaseCodeLiterals(rva, code, body, loadedBase, prefix, table); err != nil {
+		return FunctionPlan{}, err
+	}
 	if table != nil {
 		selected = nil
 	}

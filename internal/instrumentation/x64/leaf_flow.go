@@ -81,8 +81,8 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 		case inst.Op == x86asm.JMP && (code[offset] == 0xeb && inst.Len == 2 || code[offset] == 0xe9 && inst.Len == 5):
 			d.kind = 2
 			d.length = 5
-		case nativeFunction && inst.Op == x86asm.JMP &&
-			inst.Len == 3 && code[offset] == 0x41 && code[offset+1] == 0xff && code[offset+2] == 0xe3:
+		case nativeFunction && inst.Op == x86asm.JMP && verifiedRegisterTail(code[offset:], inst):
+			reg := inst.Args[0].(x86asm.Reg)
 			var targets []uint64
 			var start int
 			if framed || prologue != 0 {
@@ -94,11 +94,11 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 				if instructions[start].offset < prologue {
 					return fail("indirect tail destination must be loaded after the prologue")
 				}
-				if target, ok := ripTailAddress(code, source, instructions[start], x86asm.R11); ok {
+				if target, ok := staticTailAddress(code, source, instructions[start], reg); ok {
 					targets = []uint64{target}
 				}
 			} else {
-				targets, start = indirectTailTargets(code, source, instructions)
+				targets, start = indirectTailTargets(code, source, instructions, reg)
 			}
 			if len(targets) == 0 {
 				return fail("indirect tail jump requires an exact selected destination")
@@ -366,31 +366,50 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 	return out, nil
 }
 
-// A contiguous LEA or LEA/LEA/CMOV sequence proves all values that can reach
-// JMP R11. Callers must reject branches entering the middle of that sequence.
-func indirectTailTargets(code []byte, source uint64, instructions []leafInstruction) ([]uint64, int) {
+// Whole static address loads prove every possible destination. A conditional
+// pair must use distinct volatile registers; no branch may bypass a load/CMOV.
+func indirectTailTargets(code []byte, source uint64, instructions []leafInstruction, register x86asm.Reg) ([]uint64, int) {
 	last := len(instructions) - 1
 	if last < 0 {
 		return nil, 0
 	}
 	previous := instructions[last]
-	if target, ok := ripTailAddress(code, source, previous, x86asm.R11); ok {
+	if target, ok := staticTailAddress(code, source, previous, register); ok {
 		return []uint64{target}, last
 	}
 	if last < 2 || previous.inst.Len != 4 {
 		return nil, 0
 	}
 	cmov := code[previous.offset:][:4]
-	if cmov[0] != 0x4d || cmov[1] != 0x0f || cmov[2]&0xf0 != 0x40 || cmov[3] != 0xda ||
-		previous.inst.Args[0] != x86asm.R11 || previous.inst.Args[1] != x86asm.R10 {
+	other, ok := previous.inst.Args[1].(x86asm.Reg)
+	if !ok || !volatileTailRegister(other) || other == register || previous.inst.Args[0] != register ||
+		cmov[0] < 0x48 || cmov[0] > 0x4f || cmov[1] != 0x0f || cmov[2]&0xf0 != 0x40 || cmov[3]&0xc0 != 0xc0 {
 		return nil, 0
 	}
-	first, firstOK := ripTailAddress(code, source, instructions[last-2], x86asm.R11)
-	second, secondOK := ripTailAddress(code, source, instructions[last-1], x86asm.R10)
+	first, firstOK := staticTailAddress(code, source, instructions[last-2], register)
+	second, secondOK := staticTailAddress(code, source, instructions[last-1], other)
 	if !firstOK || !secondOK {
 		return nil, 0
 	}
 	return []uint64{first, second}, last - 2
+}
+
+func verifiedRegisterTail(code []byte, inst x86asm.Inst) bool {
+	reg, ok := inst.Args[0].(x86asm.Reg)
+	if !ok || !volatileTailRegister(reg) || inst.Op != x86asm.JMP {
+		return false
+	}
+	if inst.Len == 2 {
+		return code[0] == 0xff && code[1]&0xf8 == 0xe0
+	}
+	return inst.Len == 3 && code[0] == 0x41 && code[1] == 0xff && code[2]&0xf8 == 0xe0
+}
+
+func staticTailAddress(code []byte, source uint64, previous leafInstruction, register x86asm.Reg) (uint64, bool) {
+	if previous.inst.Args[0] == register && absoluteMoveLiteral(code[previous.offset:], previous.inst) {
+		return binary.LittleEndian.Uint64(code[previous.offset+2:]), true
+	}
+	return ripTailAddress(code, source, previous, register)
 }
 
 // Delphi touches each stack page before the unwind-described SUB RSP. Keep
