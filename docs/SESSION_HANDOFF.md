@@ -191,7 +191,7 @@ checks do SHA exato antes do merge. O corpus estático original continuou em
 #118 integrado como `39734ec346a423daea95a1cafc96921fba09e9e8`, árvore
 `e6209224da7e8e812bb8704bc7de82b30a33628a`, idêntica ao head aprovado
 `4bf1b6a94eb2025531673d5b3bfd968ea58280f4`. Os cinco checks do head passaram.
-Pós-merge Go 46637728326 e autoria 46637728415 devem ser reconsultados.
+Pós-merge Go 46637728326 e autoria 46637728415 aprovados.
 Não reaplicar os literais DIR64 e tails voláteis desse bloco.
 
 `scripts/collect-delphi104-evidence.ps1` coleta uma lista explícita de 18 outputs
@@ -203,3 +203,11 @@ build parcial/ausente, hashes, allowlist, limites e redirecionamento; não é
 certificação Delphi. A aceitação #61 deve chamar o coletor com `always()`, limpar
 outputs do runner antes do build e preservar catálogos/stderr mesmo na recusa.
 Manter o draft e o gate licenciado; sincronizar esta main antes de publicar #61.
+
+O primeiro head da coleta passou no teste próprio no Windows, mas falhou no
+download da referência: Invoke-WebRequest com repetição automática reutilizou
+uma requisição já enviada. `Receive-ReferenceArchive` cria uma chamada nova por
+tentativa e apaga respostas parciais. Tamanho/SHA-256 continuam obrigatórios;
+conteúdo divergente falha imediatamente. O teste de transporte injeta falhas
+transientes/permanentes e conteúdo alterado; o ensaio real continua baixando a
+release fixada e verificando também o hash da DLL antes de executar.

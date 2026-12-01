@@ -41,8 +41,10 @@ jobs:
           go-version: '1.27.4'
           cache: false
       - if: runner.os == 'Windows'
-        name: Verify owned Delphi evidence collection without the compiler
-        run: ./scripts/test-delphi104-evidence.ps1
+        name: Verify Delphi evidence and pinned reference transport
+        run: |
+          ./scripts/test-delphi104-evidence.ps1
+          ./scripts/test-reference-download.ps1
 
       - if: runner.os == 'Windows'
         name: Build controlled native producer

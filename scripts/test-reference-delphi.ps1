@@ -4,10 +4,8 @@ New-Item -ItemType Directory -Force $Output | Out-Null
 $Output = (Resolve-Path $Output).Path
 $archive = Join-Path $Output 'AntiPessimizer-v0.3.zip'
 $uri = 'https://github.com/Hoshoyo/AntiPessimizer/releases/download/v0.3/AntiPessimizer.zip'
-Invoke-WebRequest -Uri $uri -OutFile $archive -MaximumRetryCount 2 -RetryIntervalSec 2
-if ((Get-Item $archive).Length -ne 1065718 -or (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b86572ca883bd3e4ddf6fdce3df70947a553154a4eeaefdc4a4e7d42357a39a8') {
-    throw 'Pinned original release archive changed; refuse extraction and execution'
-}
+. "$PSScriptRoot/receive-reference-archive.ps1"
+Receive-ReferenceArchive -Uri $uri -Destination $archive -ExpectedBytes 1065718 -SHA256 'b86572ca883bd3e4ddf6fdce3df70947a553154a4eeaefdc4a4e7d42357a39a8'
 Expand-Archive -Path $archive -DestinationPath (Join-Path $Output 'extracted') -Force
 $dll = Join-Path $Output 'extracted/AntiPessimizerDLL.dll'
 if ((Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant() -ne '1c1bf9288a3bfd05303f2b9a86d29693c0a449e716f575a25a59059f1c0d02b5') {
