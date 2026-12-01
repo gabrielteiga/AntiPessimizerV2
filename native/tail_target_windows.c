@@ -67,9 +67,38 @@ __attribute__((noinline)) uint64_t APTailWork(uint64_t n,uint64_t a,uint64_t b,u
 LONG APTailFilter(EXCEPTION_POINTERS *p,void *frame){
  (void)frame;return p && p->ExceptionRecord->ExceptionCode==AP_TAIL_EXCEPTION?EXCEPTION_EXECUTE_HANDLER:EXCEPTION_CONTINUE_SEARCH;
 }
+static volatile uint64_t __attribute__((used)) tail_literal_sentinel=0x12345678;
 __asm__(
  ".text\n .globl APTailAbsoluteAddress\n .def APTailAbsoluteAddress; .scl 2; .type 32; .endef\n"
- ".seh_proc APTailAbsoluteAddress\n APTailAbsoluteAddress:\n .seh_endprologue\n movabsq $APTailMiddle,%rax\n ret\n .seh_endproc\n"
+ ".seh_proc APTailAbsoluteAddress\n APTailAbsoluteAddress:\n"
+ "pushq %rbx\n .seh_pushreg %rbx\n"
+ "pushq %rsi\n .seh_pushreg %rsi\n"
+ "pushq %rdi\n .seh_pushreg %rdi\n"
+ "pushq %rbp\n .seh_pushreg %rbp\n"
+ "pushq %r12\n .seh_pushreg %r12\n"
+ "pushq %r13\n .seh_pushreg %r13\n"
+ "pushq %r14\n .seh_pushreg %r14\n"
+ "pushq %r15\n .seh_pushreg %r15\n"
+ ".seh_endprologue\n movabsq tail_literal_sentinel,%rax\n cmpq $0x12345678,%rax\n jne .Lliteral_bad\n movabsq %rax,tail_literal_sentinel\n"
+ "movabsq $APTailMiddle,%rax\n"
+ "movabsq $APTailMiddle,%rbx\n cmpq %rax,%rbx\n jne .Lliteral_bad\n"
+ "movabsq $APTailMiddle,%rsi\n cmpq %rax,%rsi\n jne .Lliteral_bad\n"
+ "movabsq $APTailMiddle,%rdi\n cmpq %rax,%rdi\n jne .Lliteral_bad\n"
+ "movabsq $APTailMiddle,%rbp\n cmpq %rax,%rbp\n jne .Lliteral_bad\n"
+ "movabsq $APTailMiddle,%r12\n cmpq %rax,%r12\n jne .Lliteral_bad\n"
+ "movabsq $APTailMiddle,%r13\n cmpq %rax,%r13\n jne .Lliteral_bad\n"
+ "movabsq $APTailMiddle,%r14\n cmpq %rax,%r14\n jne .Lliteral_bad\n"
+ "movabsq $APTailMiddle,%r15\n cmpq %rax,%r15\n jne .Lliteral_bad\n"
+ "jmp .Lliteral_restore\n .Lliteral_bad:\n xorq %rax,%rax\n .Lliteral_restore:\n"
+ "popq %r15\n"
+ "popq %r14\n"
+ "popq %r13\n"
+ "popq %r12\n"
+ "popq %rbp\n"
+ "popq %rdi\n"
+ "popq %rsi\n"
+ "popq %rbx\n"
+ "ret\n .seh_endproc\n"
 );
 __asm__(
  ".text\n .globl APTailR9Start\n .def APTailR9Start; .scl 2; .type 32; .endef\n"

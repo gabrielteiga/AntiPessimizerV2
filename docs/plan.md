@@ -64,7 +64,7 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    unwind encadeado com ações além de saves locais `SAVE_NONVOL`, `SAVE_NONVOL_FAR`, `SAVE_XMM128` e `SAVE_XMM128_FAR` (MOVAPS/MOVUPS/MOVAPD/MOVUPD/MOVDQA/MOVDQU, com alocação primária ALLOC_SMALL/ALLOC_LARGE, saves primários GPR/XMM e pushes/frame register conferidos; CALL direto com área Win64 livre e branches limitados ao corpo depois dos saves), handlers além do cleanup UHANDLER-only e dos scopes CRT conferidos (inclusive com saves locais e CFI shadow limitada a unwind v1) em fragmentos que herdam o frame, ou lacunas além de padding inalcançável (inclusive antes de saves locais sem handler; cleanup UHANDLER-only e CRT com gaps de NOP/INT3 até 16 bytes exigem APHOOKK),
    outras versões de unwind, epílogos e instruções ainda recusados. Saltos diretos
    e saltos por registradores voláteis para destinos estáticos já aceitam epílogos ADD/LEA e POPs
-   conferidos. Literais MOV r64,imm64 marcados com DIR64 seguem a base carregada; campos de relocação não comprovados são recusados. Sem frame, duas cargas estáticas por LEA/MOV e CMOV permitem escolher entre entradas
+   conferidos. Literais MOV r64,imm64 (exceto RSP) e cargas/stores do acumulador com moffs64 marcados com DIR64 seguem a base carregada, incluindo registradores preservados em frames verificados; campos de relocação não comprovados são recusados. Sem frame, duas cargas estáticas por LEA/MOV e CMOV permitem escolher entre entradas
    selecionadas. Uma tabela interna de ponteiros `DIR64` admite índices
    conferidos. Outros formatos de tabelas, destinos dinâmicos e layouts TD32
    adicionais continuam pendentes.
