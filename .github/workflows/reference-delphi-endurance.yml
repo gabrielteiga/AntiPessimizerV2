@@ -1,0 +1,47 @@
+name: Original Delphi endurance
+on:
+  workflow_dispatch:
+    inputs:
+      seconds_per_mode:
+        description: Seconds per baseline/instrumented mode (6..7200)
+        type: number
+        default: 3600
+permissions:
+  contents: read
+concurrency:
+  group: original-delphi-endurance-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  reference-delphi-endurance:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify exact candidate
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '${{ github.sha }}') { throw 'Unexpected endurance checkout.' }
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Build the owned native host and production adapter
+        shell: pwsh
+        run: |
+          ./scripts/build-native.ps1 -Output "$env:RUNNER_TEMP/ap-native"
+          "AP_NATIVE_LAB=$env:RUNNER_TEMP/ap-native/APNativeLab.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Compare pinned Delphi behavior and paired endurance
+        shell: pwsh
+        env:
+          AP_REFERENCE_SECONDS: ${{ inputs.seconds_per_mode }}
+        run: ./scripts/test-reference-delphi.ps1 -EnduranceSeconds $env:AP_REFERENCE_SECONDS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Original-Delphi-endurance-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/ap-reference-delphi/*.json
+            ${{ runner.temp }}/ap-reference-delphi/*.ndjson
+          if-no-files-found: error

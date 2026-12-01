@@ -91,6 +91,11 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    construtor com retorno normal/falha, aquecimento e ordem alternada. Confere
    contagens e guarda QPC/afinidade brutos, excluindo drenagem/consumidor Go.
    Esse custo restrito do bridge não substitui o overhead da aplicação própria.
+   O workflow Original Delphi endurance prepara também pares de até duas horas
+   por modo sobre a mesma rotina real, com CPU/memória/handles por segundo e
+   contagem exata; a CI comum executa smoke de seis segundos por modo. A taxa
+   de 30 calls/s é imposta pela carga. O resultado longo precisa ser consultado
+   antes de anunciar estabilidade; não certifica o compilador alvo.
 
    O ensaio automatizado de Delphi 10.4 prepara a mesma comparação de custo e
    operação prolongada. A evidência em Delphi depende da execução no runner
