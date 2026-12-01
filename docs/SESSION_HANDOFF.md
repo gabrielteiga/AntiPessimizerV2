@@ -39,12 +39,13 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main e retomada atual
 
-Main integrada até **#122**, `63a06b6ca0622a0c63c7370730c0413916bc9341`.
-Árvore `0af8543d626c528a8992d5a33b3d970f8682dd49`, igual ao head aprovado
-`1637c96502a7d2ce5dfad55f9b82e11645103402`. Cinco checks do head e pós-merge
-Go **46650337842** / owner **46650337682** aprovados. Não reaplicar entregas.
+Main integrada até **#124**, `03ddab99debf0dee6d9df9b80b3fbef8a6eaf753`.
+Árvore `24adcdffc55b599c2c65b8b08147a72d862823d2`, igual ao head aprovado
+`e636ba7a541a124eb3b3172d118dffc040408671`. Cinco checks do head aprovados.
+Pós-merge Go **46655576175**: conferir; owner **46655576451** aprovado.
+Não reaplicar entregas. #123 pós-merge Go 46652577834 e owner 46652578373 aprovados.
 
-| PR | Entrega | Pós-merge Go aprovado |
+| PR | Entrega | Pós-merge Go |
 |---|---|---|
 | #117 | CI sem push de branch duplicado, checkout/base exatos, ProducerSuiteAlreadyPassed | 46045630902 |
 | #118 | DIR64 em literais, tails estáticas voláteis LEA/MOV/CMOV e epílogos | 46637728326 |
@@ -52,6 +53,8 @@ Go **46650337842** / owner **46650337682** aprovados. Não reaplicar entregas.
 | #120 | MOV moffs64 e literais preservados; getter/oráculo de 40 estados de unwind | 46640821013 |
 | #121 | Scopes Delphi em cadeias herdadas contíguas, incluindo matcher tipado | 46648281452 |
 | #122 | Custo pareado no construtor Delphi real, aquecimento, ordem alternada e QPC bruto | 46650337842 |
+| #123 | Endurance com CPU/memória/handles e smoke de seis segundos por modo | 46652577834 |
+| #124 | Recusa de VEX/EVEX/XOP antes de provas escalares/fingerprints | 46655576175, conferir |
 
 #121 merge `e3c243122dedb4c1ddba0dcfa54344df13cc13b1`, árvore
 `137cfdc4d3c55c4e2aac9e582ce870e3ef774ecd`, igual ao head
@@ -114,8 +117,8 @@ separado. Esse custo restrito não é o overhead completo da aplicação.
 ## PR #61 — aceitação licenciada, ainda draft
 
 Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`.
-Último head consultado e6668935025502ae196585578fd4126def940884, incorporando
-main #120; cinco checks públicos aprovados, Go 46641282398. Run licenciado
+Esta branch incorpora main #124. O head anterior
+e6668935025502ae196585578fd4126def940884 incorporava main #120; cinco checks públicos aprovados, Go 46641282398. Run licenciado
 46641274419 aguardava runner, sem passos. Reconsultar remoto e sincronizar com
 a main final antes de publicar/considerar merge. Concurrency cancela heads
 anteriores; evitar cancelar uma execução licenciada real sem antes conferir.
@@ -193,3 +196,12 @@ vet e cross-build passaram; corpus aceito manteve as contagens anteriores.
 Exigir CI do SHA exato e pós-merge. Depois lançar Original Delphi endurance na
 main aprovada (3600 segundos por modo), guardar run/SHA e acompanhar sem declarar
 conclusão antecipada. Sincronizar #61 com main final em um push consolidado.
+
+
+## Objetivo contínuo
+
+O objetivo desta conversa está ativo: continuar implementação e acompanhar os
+ensaios demorados, sem solicitar validação manual intermediária. O run longo
+precisa ser lançado na main aprovada e analisado quando terminar. Um job longo
+normalmente em execução é espera esperada, não evidência concluída. #61 continua
+exigindo o runner licenciado, além de todos os checks do novo SHA sincronizado.
