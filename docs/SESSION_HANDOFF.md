@@ -73,7 +73,7 @@ Quatro gates permanecem abertos:
 1. Variantes Delphi e exceções tipadas aninhadas/recursivas efetivamente emitidas
    pelo compilador alvo; não liberar fingerprints desconhecidos.
 2. Outros layouts necessários de código/unwind/tails/símbolos além dos conferidos.
-   Scopes Delphi com cadeias/saves locais/gaps continuam recusados. Outros formatos
+   Scopes Delphi com saves locais/gaps continuam recusados; cadeias contíguas herdadas são tratadas no bloco após #120. Outros formatos
    de unwind, destinos de tail dinâmicos e tabelas não comprovadas não são aceitos.
 3. EXE/TDS próprios realmente compilados no Delphi 10.4 e conferidos sob ASLR.
 4. Custo e operação prolongada em cargas Delphi representativas.
