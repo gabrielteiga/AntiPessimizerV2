@@ -211,3 +211,30 @@ tentativa e apaga respostas parciais. Tamanho/SHA-256 continuam obrigatórios;
 conteúdo divergente falha imediatamente. O teste de transporte injeta falhas
 transientes/permanentes e conteúdo alterado; o ensaio real continua baixando a
 release fixada e verificando também o hash da DLL antes de executar.
+
+
+## MOV absoluto após #119
+
+#119 integrado como `16c2ab0c72d21db333ac5ab07ffc290820ad2589`, árvore
+`90ec8789a2f0caa856d48ec937b98ed813908594`, igual ao head aprovado
+`56beaa5a480ef31019a96d6f26337752fa6bc760`. Cinco checks aprovados.
+Pós-merge Go 46639557927 e autoria 46639557938: conferir antes de encerrar.
+A correção de download passou também em um download real local com o hash fixado.
+
+Worktree `AntiPessimizerV2-absolute-memory`, branch
+`feat/verified-absolute-memory`: amplia DIR64 para MOV moffs64 do acumulador e
+literais em registradores preservados, sem RSP. A validação existente de
+registradores/frame continua ativa. Getter da fixture de tails agora salva,
+clobbera e restaura os oito não voláteis e verifica load/store absoluto;
+comparação baseline/instrumentado existente exige os resultados por thread.
+Testes portáveis de fixup/negativos, race, cross-vet/build e compilação MinGW
+acompanham um oráculo Windows de unwind por registrador/fase. Exigir o SHA exato
+na CI; não contar isso como encerramento de um novo gate ou certificação Delphi.
+
+#61 tem trabalho local commitado, ainda sem push, em
+`AntiPessimizerV2-delphi104`: `7c90d2cf1752b035d378bbc33a7aaa81e17984bb`.
+Inclui main #118, preservação de evidência em falhas, limpeza de outputs antigos,
+manifesto inicial com SHA/hashes e conferência NoSymbols sob ASLR. Catálogos e
+resoluções/stderr são gravados antes das validações. Sincronizar a main final
+para obter o coletor e o downloader de #119 antes do push consolidado.
+Autoria/committer Gabriel Teiga conferidos; hooks continuam ativos.

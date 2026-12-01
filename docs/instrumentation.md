@@ -1185,3 +1185,21 @@ e suas licenças não fazem parte da coleta. Links, arquivos acima de 64 MiB e
 destinos já existentes causam erro com manifesto diagnóstico. Use um diretório
 novo para cada execução. O teste público do coletor usa arquivos sintéticos;
 sua aprovação não demonstra compatibilidade com Delphi 10.4.
+
+
+### MOV absoluto de dados e registradores preservados
+
+O índice DIR64 também reconhece os operandos completos de `MOV RAX,moffs64`
+e `MOV moffs64,RAX` (`48 A1`/`48 A3`). Source e cópia recebem a mesma base
+carregada do Windows. Prefixos de segmento/endereço e operandos estreitos,
+relocações parciais, sobrepostas ou sem ponteiro para a imagem continuam recusados.
+`MOV r64,imm64` aceita registradores preservados quando a validação normal do
+frame permite seu uso; isso não autoriza escrita desses registradores em folha,
+nem alteração de RSP. Tail calls continuam limitadas aos registradores voláteis.
+
+O getter nativo verifica oito registradores preservados com endereços relocados,
+lê/escreve um sentinela por moffs64 e restaura os oito valores do chamador antes
+do retorno. Os três cenários de literais exigem 10 resultados corretos por thread
+em três threads. Um oráculo separado usa RtlVirtualUnwind em pilhas privadas para
+cada registrador, no prólogo, corpo clobberado e fases do epílogo. Essa evidência
+C/assembly não certifica uma versão do Delphi.
