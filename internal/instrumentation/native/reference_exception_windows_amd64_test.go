@@ -11,6 +11,7 @@ import (
 	"github.com/gabrielteiga/AntiPessimizerV2/internal/instrumentation"
 	"github.com/gabrielteiga/AntiPessimizerV2/internal/instrumentation/x64"
 	"github.com/gabrielteiga/AntiPessimizerV2/internal/profiling"
+	"github.com/gabrielteiga/AntiPessimizerV2/internal/testfixture"
 	"golang.org/x/sys/windows"
 	"io"
 	"os"
@@ -25,15 +26,20 @@ const referenceExceptionDLLSHA = "1c1bf9288a3bfd05303f2b9a86d29693c0a449e716f575
 const referenceExceptionFingerprint = "8ebb487813ebd0e56320833793e013dc48ea3e030dfd64f2157743835e165229"
 
 func TestReferenceDelphiExceptionHandlerPreservesCatchAndReraise(t *testing.T) {
-	referenceDelphiExceptionCase(t, false, false)
+	referenceDelphiExceptionCase(t, false, false, false)
 }
 func TestReferenceDelphiTypedHandlerCatchesWorkerReadFailure(t *testing.T) {
-	referenceDelphiExceptionCase(t, true, false)
+	referenceDelphiExceptionCase(t, true, false, false)
 }
 func TestReferenceDelphiNestedExceptionSearchPreservesReentrantFrames(t *testing.T) {
-	referenceDelphiExceptionCase(t, false, true)
+	referenceDelphiExceptionCase(t, false, true, false)
 }
-func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
+func TestReferenceDelphiInheritedScopeChains(t *testing.T) {
+	t.Run("catch and reraise", func(t *testing.T) { referenceDelphiExceptionCase(t, false, false, true) })
+	t.Run("typed catch", func(t *testing.T) { referenceDelphiExceptionCase(t, true, false, true) })
+	t.Run("nested search", func(t *testing.T) { referenceDelphiExceptionCase(t, false, true, true) })
+}
+func referenceDelphiExceptionCase(t *testing.T, typed, nested, inherited bool) {
 	rva, size, style := uint32(0xa930), uint32(155), uint32(2)
 	returns, unwinds, caught, code, typedExceptions := uint32(100), uint32(100), uint32(104), uint32(0x0eedfade), uint32(0)
 	if typed {
@@ -54,6 +60,25 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	}
 	if got := fmt.Sprintf("%x", sha256.Sum256(image)); got != referenceExceptionDLLSHA {
 		t.Fatal("original hash changed; refuse execution", got)
+	}
+	var splits []uint32
+	derivedHash := ""
+	imageSHA := referenceExceptionDLLSHA
+	if inherited {
+		splits = []uint32{24, 44}
+		if typed {
+			splits = []uint32{28, 48}
+		}
+		image, err = testfixture.InheritedImage(image, rva, splits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		derivedHash = fmt.Sprintf("%x", sha256.Sum256(image))
+		imageSHA = derivedHash
+		path = filepath.Join(t.TempDir(), "AntiPessimizerDLL.dll")
+		if err := os.WriteFile(path, image, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	lab := os.Getenv("AP_NATIVE_LAB")
 	if lab == "" {
@@ -107,10 +132,34 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !plan.RelocatedHandler || plan.HandlerScopeStyle != style || plan.OriginalHandlerRVA != 0xd7a0 {
+	if plan.InheritedHandler != inherited || !plan.RelocatedHandler || plan.HandlerScopeStyle != style || plan.OriginalHandlerRVA != 0xd7a0 {
 		t.Fatal("reviewed Delphi scopes were not recognized")
 	}
-	if typed {
+	if inherited {
+		for _, version := range []string{"APHOOKE\x00", "APHOOKF\x00"} {
+			hello := make([]byte, 61)
+			copy(hello, version)
+			binary.LittleEndian.PutUint64(hello[8:], offer.Loaded)
+			binary.LittleEndian.PutUint64(hello[16:], offer.Allocation)
+			binary.LittleEndian.PutUint32(hello[24:], largeHookStride+48)
+			binary.LittleEndian.PutUint32(hello[28:], 1)
+			binary.LittleEndian.PutUint64(hello[32:], offer.Enter)
+			binary.LittleEndian.PutUint64(hello[40:], offer.Exit)
+			binary.LittleEndian.PutUint64(hello[48:], offer.Unwind)
+			binary.LittleEndian.PutUint32(hello[56:], size)
+			hello[60] = 1
+			stream := &hookStream{in: bytes.NewReader(hello)}
+			err := installHooks(stream, image, []Procedure{{17, rva}})
+			if version[6] == 'E' {
+				if err == nil || !strings.Contains(err.Error(), "require APHOOKF") || stream.out.Len() != 1 {
+					t.Fatal("old adapter received inherited Delphi scopes", err)
+				}
+			} else if err != nil {
+				t.Fatal("inherited Delphi protocol", err)
+			}
+		}
+	}
+	if typed && !inherited {
 		for _, version := range []string{"APHOOK6\x00", "APHOOK7\x00"} {
 			hello := make([]byte, 61)
 			copy(hello, version)
@@ -229,7 +278,7 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	creation := windows.Filetime{LowDateTime: uint32(offer.Created), HighDateTime: uint32(offer.Created >> 32)}
 	target := profiling.Target{PID: offer.PID, Start: time.Unix(0, creation.Nanoseconds()).UTC(), Image: "APReferenceException.exe"}
 	var metrics bytes.Buffer
-	if err := consumeCapture(ctx, readerNative, target, "original-delphi-exceptions", []instrumentation.Procedure{{ID: 17, Location: profiling.Location{ModuleID: "sha256:" + referenceExceptionDLLSHA, Module: "AntiPessimizerDLL.dll", RVA: fmt.Sprintf("0x%016x", rva), Procedure: fmt.Sprintf("reviewed RVA %#x (no TDS)", rva), Status: "resolved"}}}, &metrics, func() error { return nil }, func(context.Context) error { return nil }); err != nil {
+	if err := consumeCapture(ctx, readerNative, target, "original-delphi-exceptions", []instrumentation.Procedure{{ID: 17, Location: profiling.Location{ModuleID: "sha256:" + imageSHA, Module: "AntiPessimizerDLL.dll", RVA: fmt.Sprintf("0x%016x", rva), Procedure: fmt.Sprintf("reviewed RVA %#x (no TDS)", rva), Status: "resolved"}}}, &metrics, func() error { return nil }, func(context.Context) error { return nil }); err != nil {
 		t.Fatal("real Delphi native accounting", err)
 	}
 	records, err := instrumentation.ReadMetrics(bytes.NewReader(metrics.Bytes()))
@@ -253,6 +302,15 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 		} else if nested {
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-nested.json")
 		}
+		if inherited {
+			kind := "catch"
+			if typed {
+				kind = "typed"
+			} else if nested {
+				kind = "nested"
+			}
+			output = filepath.Join(filepath.Dir(output), "reference-delphi-chain-"+kind+".json")
+		}
 		evidence := struct {
 			Version            int                      `json:"version"`
 			ImageSHA           string                   `json:"image_sha256"`
@@ -260,7 +318,7 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 			ProcedureRVA       uint32                   `json:"procedure_rva"`
 			Result             any                      `json:"result"`
 			Metrics            instrumentation.Snapshot `json:"metrics"`
-		}{1, referenceExceptionDLLSHA, referenceExceptionFingerprint, rva, report, snapshot}
+		}{1, imageSHA, referenceExceptionFingerprint, rva, report, snapshot}
 		data, err := json.MarshalIndent(evidence, "", "  ")
 		if err != nil {
 			t.Fatal(err)
@@ -274,8 +332,43 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 		} else if nested {
 			name = "reference-delphi-nested-metrics.ndjson"
 		}
+		if inherited {
+			kind := "catch"
+			if typed {
+				kind = "typed"
+			} else if nested {
+				kind = "nested"
+			}
+			name = "reference-delphi-chain-" + kind + "-metrics.ndjson"
+		}
 		if err := os.WriteFile(filepath.Join(filepath.Dir(output), name), metrics.Bytes(), 0600); err != nil {
 			t.Fatal(err)
+		}
+	}
+	if inherited {
+		t.Logf("derived unwind metadata: source SHA %s, derived SHA %s, RVA %#x, splits %v; executable code unchanged", referenceExceptionDLLSHA, derivedHash, rva, splits)
+		if output := os.Getenv("AP_REFERENCE_DELPHI_EXCEPTION_REPORT"); output != "" {
+			kind := "catch"
+			if typed {
+				kind = "typed"
+			} else if nested {
+				kind = "nested"
+			}
+			evidence := struct {
+				SourceSHA       string   `json:"source_image_sha256"`
+				DerivedSHA      string   `json:"derived_image_sha256"`
+				RVA             uint32   `json:"procedure_rva"`
+				Splits          []uint32 `json:"split_offsets"`
+				CompilerEmitted bool     `json:"compiler_emitted_metadata"`
+				CodeUnchanged   bool     `json:"executable_code_unchanged"`
+			}{referenceExceptionDLLSHA, derivedHash, rva, splits, false, true}
+			data, err := json.MarshalIndent(evidence, "", "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(filepath.Dir(output), "reference-delphi-chain-"+kind+"-provenance.json"), data, 0600); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	t.Logf("real Delphi native Go metrics: calls=%d unwind=%d inclusive=%d exclusive=%d QPC ticks; mean=%.3f ns frequency=%d Hz", row.Calls, row.UnwoundCalls, row.InclusiveTicks, row.ExclusiveTicks, row.AverageInclusiveNS, snapshot.Frequency)

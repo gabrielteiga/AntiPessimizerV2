@@ -319,8 +319,10 @@ func (p *PEImage) readCode(rva, size uint32, collectedUnwind *functionUnwind) ([
 						default:
 							return fail("unrecognized exception handler; requires a recognized CRT or reviewed Delphi handler")
 						}
-						if len(chainBoundaries) != 0 && collectedUnwind.scopeStyle != 1 {
-							return fail("inherited exception scopes require the verified CRT handler")
+						// The reviewed Delphi handler can use the same shadow frame for
+						// inherited contiguous ranges. Local saves/gaps need separate proof.
+						if len(chainBoundaries) != 0 && collectedUnwind.scopeStyle != 1 && (len(localSave) != 0 || len(chainGaps) != 0) {
+							return fail("inherited Delphi scopes require contiguous fragments without local saves")
 						}
 						// Probe the bounded table header first; its typed branches need a
 						// separately recognized resolver before interpreting nested tables.
