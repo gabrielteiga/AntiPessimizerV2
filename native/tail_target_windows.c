@@ -45,6 +45,18 @@ extern uint64_t APTailConditionalStart(uint64_t,uint64_t,uint64_t,uint64_t,uint6
 extern uint64_t APTailConditionalDirect(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 extern uint64_t APTailFramedIndirect(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 extern uint64_t APTailFramedStack(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailAbsoluteAddress(void);
+extern uint64_t APTailMiddle(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailR9Start(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailR10Start(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailRAXStart(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailRegisterChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailLiteralStart(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailLiteralChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailFramedLiteral(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+typedef uint64_t (*TailEntry)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+TailEntry tail_entries[]={APTailFramedStack,APTailIndirectStart,APTailConditionalStart,APTailFramedIndirect,APTailConditionalDirect,
+ APTailR10Start,APTailRAXStart,APTailRegisterChoice,APTailLiteralStart,APTailLiteralChoice,APTailFramedLiteral,APTailR9Start};
 extern uint64_t APTailRecursive(uint64_t,uint64_t),APTailRecursiveStep(uint64_t,uint64_t),APTailCatch(void);
 __attribute__((noinline)) uint64_t APTailWork(uint64_t n,uint64_t a,uint64_t b,uint64_t c,uint64_t d,uint64_t e){
  volatile uint64_t value=n;
@@ -55,6 +67,38 @@ __attribute__((noinline)) uint64_t APTailWork(uint64_t n,uint64_t a,uint64_t b,u
 LONG APTailFilter(EXCEPTION_POINTERS *p,void *frame){
  (void)frame;return p && p->ExceptionRecord->ExceptionCode==AP_TAIL_EXCEPTION?EXCEPTION_EXECUTE_HANDLER:EXCEPTION_CONTINUE_SEARCH;
 }
+__asm__(
+ ".text\n .globl APTailAbsoluteAddress\n .def APTailAbsoluteAddress; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailAbsoluteAddress\n APTailAbsoluteAddress:\n .seh_endprologue\n movabsq $APTailMiddle,%rax\n ret\n .seh_endproc\n"
+);
+__asm__(
+ ".text\n .globl APTailR9Start\n .def APTailR9Start; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailR9Start\n APTailR9Start:\n .seh_endprologue\n addq $1,%rcx\n leaq APTailMiddle(%rip),%r9\n jmp *%r9\n .seh_endproc\n"
+);
+__asm__(
+ ".text\n .globl APTailR10Start\n .def APTailR10Start; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailR10Start\n APTailR10Start:\n .seh_endprologue\n addq $1,%rcx\n leaq APTailMiddle(%rip),%r10\n jmp *%r10\n .seh_endproc\n"
+);
+__asm__(
+ ".text\n .globl APTailRAXStart\n .def APTailRAXStart; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailRAXStart\n APTailRAXStart:\n .seh_endprologue\n addq $1,%rcx\n leaq APTailMiddle(%rip),%rax\n jmp *%rax\n .seh_endproc\n"
+);
+__asm__(
+ ".text\n .globl APTailRegisterChoice\n .def APTailRegisterChoice; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailRegisterChoice\n APTailRegisterChoice:\n .seh_endprologue\n addq $1,%rcx\n testb $1,%cl\n leaq APTailMiddle(%rip),%rax\n leaq APTailAlternative(%rip),%r10\n cmovne %r10,%rax\n jmp *%rax\n .seh_endproc\n"
+);
+__asm__(
+ ".text\n .globl APTailLiteralStart\n .def APTailLiteralStart; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailLiteralStart\n APTailLiteralStart:\n .seh_endprologue\n addq $1,%rcx\n movabsq $APTailMiddle,%r10\n jmp *%r10\n .seh_endproc\n"
+);
+__asm__(
+ ".text\n .globl APTailLiteralChoice\n .def APTailLiteralChoice; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailLiteralChoice\n APTailLiteralChoice:\n .seh_endprologue\n addq $1,%rcx\n testb $1,%cl\n movabsq $APTailMiddle,%rax\n movabsq $APTailAlternative,%r10\n cmovne %r10,%rax\n jmp *%rax\n .seh_endproc\n"
+);
+__asm__(
+ ".text\n .globl APTailFramedLiteral\n .def APTailFramedLiteral; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailFramedLiteral\n APTailFramedLiteral:\n pushq %rbx\n .seh_pushreg %rbx\n subq $32,%rsp\n .seh_stackalloc 32\n .seh_endprologue\n movabsq $APTailFramedRBP,%rax\n addq $32,%rsp\n popq %rbx\n jmp *%rax\n .seh_endproc\n"
+);
 __asm__(
  ".text\n .globl APTailFramedStack\n .def APTailFramedStack; .scl 2; .type 32; .endef\n"
  ".seh_proc APTailFramedStack\n APTailFramedStack:\n pushq %rbx\n .seh_pushreg %rbx\n subq $32,%rsp\n .seh_stackalloc 32\n .seh_endprologue\n"
@@ -89,14 +133,7 @@ __asm__(
  ".globl APTailCatch\n .def APTailCatch; .scl 2; .type 32; .endef\n"
  ".seh_proc APTailCatch\n APTailCatch:\n subq $56,%rsp\n .seh_stackalloc 56\n .seh_endprologue\n"
  ".Ltail_try:\n movl $999,%ecx\n movl $2,%edx\n movl $3,%r8d\n movl $5,%r9d\n movq $7,32(%rsp)\n movq $11,40(%rsp)\n"
- "cmpl $4,tail_indirect_mode(%rip)\n je .Ltail_conditional_direct_call\n"
- "cmpl $3,tail_indirect_mode(%rip)\n je .Ltail_framed_indirect_call\n"
- "cmpl $2,tail_indirect_mode(%rip)\n je .Ltail_conditional_call\n"
- "cmpl $0,tail_indirect_mode(%rip)\n je .Ltail_direct_call\n call APTailIndirectStart\n jmp .Ltail_after_call\n"
- ".Ltail_conditional_direct_call:\n call APTailConditionalDirect\n jmp .Ltail_after_call\n"
- ".Ltail_conditional_call:\n call APTailConditionalStart\n jmp .Ltail_after_call\n"
- ".Ltail_framed_indirect_call:\n call APTailFramedIndirect\n jmp .Ltail_after_call\n"
- ".Ltail_direct_call:\n call APTailFramedStack\n .Ltail_after_call:\n nop\n"
+ "movl tail_indirect_mode(%rip),%eax\n leaq tail_entries(%rip),%r11\n call *(%r11,%rax,8)\n nop\n"
  ".Ltail_end:\n xorl %eax,%eax\n addq $56,%rsp\n ret\n"
  ".Ltail_catch:\n movl $903,%eax\n addq $56,%rsp\n ret\n"
  ".seh_handler __C_specific_handler,@except\n .seh_handlerdata\n .long 1\n"
@@ -115,13 +152,11 @@ static DWORD WINAPI worker(void *unused){
    if(APTinyZero()!=0 || APTinyAdd(i)!=i+1 || APTinyNeighbor()!=123)return 6;
    APTinyApplicationBreak();
   }
+  if(tail_indirect_mode>=8 && tail_indirect_mode<=10 && APTailAbsoluteAddress()!=(uint64_t)(uintptr_t)APTailMiddle)return 8;
   uint64_t result;
-  if(tail_indirect_mode==2)result=APTailConditionalStart(i+10,2,3,5,7,11);
-  else if(tail_indirect_mode==4)result=APTailConditionalDirect(i+10,2,3,5,7,11);
-  else if(tail_indirect_mode==1)result=APTailIndirectStart(i+10,2,3,5,7,11);
-  else if(tail_indirect_mode==3)result=APTailFramedIndirect(i+10,2,3,5,7,11);
-  else result=APTailFramedStack(i+10,2,3,5,7,11);
-  if(result!=i+41)return 2;
+  result=tail_entries[tail_indirect_mode](i+10,2,3,5,7,11);
+  uint64_t expected=tail_indirect_mode==11?(uint64_t)i+36+(uint64_t)(uintptr_t)APTailMiddle:(uint64_t)i+41;
+  if(result!=expected)return 2;
  }
  if(APTailRecursive(5,0)!=128)return 3;
  if(APTailCatch()!=903)return 4;
@@ -138,7 +173,7 @@ int wmain(int argc,wchar_t **argv){
   else if(!wcscmp(argv[i],L"--indirect"))tail_indirect_mode=(DWORD)wcstoul(argv[i+1],NULL,10);
   else return 2;
  }
- if(tail_delay_ms>5000||tail_indirect_mode>4||!threads||threads>16||!iterations||iterations>100)return 2;
+ if(tail_delay_ms>5000||tail_indirect_mode>=sizeof(tail_entries)/sizeof(tail_entries[0])||!threads||threads>16||!iterations||iterations>100)return 2;
  void *application_handler=check_tiny?AddVectoredExceptionHandler(0,application_break):NULL;
  if(check_tiny && !application_handler)return 7;
  barrier=CreateEventW(NULL,TRUE,FALSE,NULL);if(!barrier)return 3;

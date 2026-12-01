@@ -14,12 +14,19 @@ import (
 // not authenticate external TDS, inspect dynamic function tables, compare live
 // bytes or establish quiescence. Those remain installer responsibilities.
 func BuildPELeaf(image []byte, rva, size uint32, loadedBase, allocation, enter, exit uint64, id uint32) (LeafPlan, error) {
-	code, imageSize, err := readPELeaf(image, rva, size)
+	p, err := parsePEImage(image)
+	if err != nil {
+		return LeafPlan{}, err
+	}
+	code, imageSize, err := p.readCode(rva, size, nil)
 	if err != nil {
 		return LeafPlan{}, err
 	}
 	if loadedBase == 0 || loadedBase >= maxUserAddress || uint64(imageSize) >= maxUserAddress-loadedBase {
 		return LeafPlan{}, fmt.Errorf("%w: PE: invalid loaded image base", ErrUnsupported)
+	}
+	if err := p.rebaseCodeLiterals(rva, code, code, loadedBase, 0, nil); err != nil {
+		return LeafPlan{}, err
 	}
 	plan, err := BuildLeaf(code, loadedBase+uint64(rva), allocation, enter, exit, id)
 	if err != nil {
@@ -62,6 +69,7 @@ type PEImage struct {
 	preferredBase           uint64
 	relocRVA, relocSize     uint32
 	table                   []byte
+	relocations             []imageRelocation
 }
 
 // NewPEImage owns a detached snapshot. Subsequent changes to image or previously
@@ -159,6 +167,9 @@ func parsePEImage(image []byte) (*PEImage, error) {
 	p := &PEImage{data: image, sections: sections, imageSize: imageSize, preferredBase: binary.LittleEndian.Uint64(h[24:])}
 	if directories > 5 {
 		p.relocRVA, p.relocSize = u32(h[152:]), u32(h[156:])
+	}
+	if err := p.indexRelocations(); err != nil {
+		return nil, err
 	}
 	var directorySize uint32
 	if directories > 3 {
