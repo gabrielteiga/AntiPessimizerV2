@@ -140,7 +140,7 @@ func (p *PEImage) rebaseCodeLiterals(rva uint32, code, body []byte, loaded uint6
 		return fail()
 	}
 	for at := 0; at < len(body); {
-		inst, err := x86asm.Decode(body[at:], 64)
+		inst, err := decodeX64(body[at:])
 		if err != nil || inst.Op == 0 || inst.Len < 1 || inst.Len > len(body)-at {
 			return fail()
 		}

@@ -55,8 +55,11 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 	var tailTargets []uint64
 	stackProbe := -1
 	for offset := 0; offset < len(code); {
-		inst, err := x86asm.Decode(code[offset:], 64)
-		if err != nil || inst.Op == 0 || inst.Len == 0 || inst.Len > len(code)-offset {
+		inst, err := decodeX64(code[offset:])
+		if err != nil {
+			return leafBody{}, err
+		}
+		if inst.Op == 0 || inst.Len == 0 || inst.Len > len(code)-offset {
 			return fail("invalid instruction")
 		}
 		for _, p := range inst.Prefix {

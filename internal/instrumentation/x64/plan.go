@@ -88,7 +88,10 @@ func Build(code []byte, source, trampoline, hook uint64) (Plan, error) {
 	var instructions []decoded
 	consumed := 0
 	decodeAt := func(offset int) (x86asm.Inst, error) {
-		inst, err := x86asm.Decode(code[offset:], 64)
+		inst, err := decodeX64(code[offset:])
+		if errors.Is(err, ErrUnsupported) {
+			return inst, err
+		}
 		if err != nil || inst.Op == 0 || inst.Len == 0 || inst.Len > len(code)-offset {
 			return inst, fmt.Errorf("%w: invalid/truncated instruction", ErrUnsupported)
 		}

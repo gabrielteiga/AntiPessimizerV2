@@ -21,7 +21,7 @@ func (p *PEImage) indexedJumpTable(rva uint32, code []byte, patchSize int) *inde
 		(code[4] != 0x77 && (code[4] != 0x0f || code[5] != 0x87)) {
 		return nil
 	}
-	branch, err := x86asm.Decode(code[4:], 64)
+	branch, err := decodeX64(code[4:])
 	if err != nil || branch.Op != x86asm.JA || branch.Len != 2 && branch.Len != 6 {
 		return nil
 	}
@@ -41,7 +41,7 @@ func (p *PEImage) indexedJumpTable(rva uint32, code []byte, patchSize int) *inde
 	}
 	starts := make([]bool, len(code))
 	for offset := end; offset < len(code); {
-		inst, err := x86asm.Decode(code[offset:], 64)
+		inst, err := decodeX64(code[offset:])
 		if err != nil || inst.Op == 0 || inst.Len == 0 || offset+inst.Len > len(code) {
 			return nil
 		}

@@ -1,6 +1,6 @@
 /* Isolated child for the pinned original Delphi DLL. It owns the original
  * worker's fixed pipe, initializes the real RTL and never patches source code.
- * Parent verifies the complete DLL SHA before starting this executable. */
+ * Parent verifies the pinned DLL SHA; derived cases change unwind metadata only. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdint.h>
@@ -10,12 +10,21 @@
 #include <wchar.h>
 #include <io.h>
 #include <fcntl.h>
+#define PSAPI_VERSION 2
+#include <psapi.h>
 #include <tlhelp32.h>
 
 uintptr_t reference_target;
 static volatile LONG caught,bad;
 static DWORD observed_exception;
-static BOOL worker_mode,nested_mode;
+static BOOL worker_mode,nested_mode,cost_mode,endurance_mode;
+static unsigned endurance_seconds;
+typedef struct {uint64_t qpc,call_ticks,private_bytes,working_set_bytes,user_100ns,kernel_100ns;uint32_t calls,handles;} ReferenceResourceSample;
+static ReferenceResourceSample *resource_samples[2];
+enum { COST_TRIALS=5, COST_PAIRS=20, COST_WARMUP_PAIRS=5 };
+typedef struct {uint64_t baseline_ticks,instrumented_ticks;BOOL baseline_first;} ReferenceCostTrial;
+static ReferenceCostTrial cost_trials[COST_TRIALS];
+static uint64_t cost_frequency,cost_affinity;
 static unsigned nested_depth,max_nested_depth;
 extern uintptr_t APReferenceCall(void *);
 static DWORD measurement_thread;
@@ -156,6 +165,64 @@ static BOOL pairs(uint32_t count){
  }
  return TRUE;
 }
+/* Every trial does identical normal/fault pairs in the same process. Draining
+ * happens outside QPC brackets, with fewer than 32 pairs in each timed block. */
+static BOOL reference_cost(uintptr_t original,uintptr_t clone){
+ LARGE_INTEGER frequency;
+ if(!QueryPerformanceFrequency(&frequency)||frequency.QuadPart<=0)return FALSE;
+ cost_frequency=(uint64_t)frequency.QuadPart;
+ reference_target=clone;
+ if(!pairs(COST_WARMUP_PAIRS)||!reference_flush())return FALSE;
+ for(unsigned trial=0;trial<COST_TRIALS;trial++){
+  ReferenceCostTrial *sample=&cost_trials[trial];sample->baseline_first=trial%2==0;
+  for(unsigned pass=0;pass<2;pass++){
+   BOOL baseline=(pass==0)==sample->baseline_first;
+   reference_target=baseline?original:clone;
+   LARGE_INTEGER begin,end;
+   if(!QueryPerformanceCounter(&begin)||!pairs(COST_PAIRS)||!QueryPerformanceCounter(&end)||end.QuadPart<=begin.QuadPart)return FALSE;
+   uint64_t elapsed=(uint64_t)(end.QuadPart-begin.QuadPart);
+   if(baseline)sample->baseline_ticks=elapsed;else sample->instrumented_ticks=elapsed;
+   if(!baseline && !reference_flush())return FALSE;
+  }
+ }
+ reference_target=clone;
+ return TRUE;
+}
+static BOOL reference_resource_sample(ReferenceResourceSample *sample,uint32_t calls,uint64_t ticks){
+ LARGE_INTEGER now;PROCESS_MEMORY_COUNTERS_EX memory={0};DWORD handles=0;FILETIME created,exited,kernel,user;memory.cb=sizeof(memory);
+ if(!QueryPerformanceCounter(&now)||now.QuadPart<=0||!GetProcessHandleCount(GetCurrentProcess(),&handles)||
+    !GetProcessMemoryInfo(GetCurrentProcess(),(PROCESS_MEMORY_COUNTERS *)&memory,sizeof(memory)) ||
+    !GetProcessTimes(GetCurrentProcess(),&created,&exited,&kernel,&user))return FALSE;
+ *sample=(ReferenceResourceSample){(uint64_t)now.QuadPart,ticks,(uint64_t)memory.PrivateUsage,(uint64_t)memory.WorkingSetSize,((uint64_t)user.dwHighDateTime<<32)|user.dwLowDateTime,((uint64_t)kernel.dwHighDateTime<<32)|kernel.dwLowDateTime,calls,handles};return TRUE;
+}
+static BOOL reference_endurance(uintptr_t original,uintptr_t clone){
+ LARGE_INTEGER frequency;if(!QueryPerformanceFrequency(&frequency)||frequency.QuadPart<=0)return FALSE;
+ cost_frequency=(uint64_t)frequency.QuadPart;
+ for(unsigned mode=0;mode<2;mode++){
+  resource_samples[mode]=calloc(endurance_seconds+1,sizeof(ReferenceResourceSample));
+  if(!resource_samples[mode])return FALSE;
+  size_t bytes=(endurance_seconds+1)*sizeof(ReferenceResourceSample);
+  for(size_t page=0;page<bytes;page+=4096)((volatile unsigned char *)resource_samples[mode])[page]=0;
+ }
+ reference_target=clone;if(!pairs(COST_WARMUP_PAIRS)||!reference_flush())return FALSE;
+ for(unsigned mode=0;mode<2;mode++){
+  ReferenceResourceSample *samples=resource_samples[mode];
+  reference_target=mode?clone:original;
+  if(!reference_resource_sample(samples,0,0))return FALSE;
+  uint64_t ticks=0;
+  for(unsigned second=0;second<endurance_seconds;second++){
+   LARGE_INTEGER begin,end;if(!QueryPerformanceCounter(&begin)||!pairs(15)||!QueryPerformanceCounter(&end)||end.QuadPart<=begin.QuadPart)return FALSE;
+   ticks+=(uint64_t)(end.QuadPart-begin.QuadPart);
+   if(mode && !reference_flush())return FALSE;
+   uint64_t deadline=samples[0].qpc+(uint64_t)(second+1)*cost_frequency;
+   for(;;){LARGE_INTEGER now;if(!QueryPerformanceCounter(&now))return FALSE;if((uint64_t)now.QuadPart>=deadline)break;
+    uint64_t remaining=deadline-(uint64_t)now.QuadPart;Sleep((DWORD)((remaining*1000+cost_frequency-1)/cost_frequency));}
+   if(!reference_resource_sample(&samples[second+1],(second+1)*30,ticks))return FALSE;
+   if((second+1)%60==0)fprintf(stderr,"reference Delphi endurance: mode=%s seconds=%u calls=%u private=%llu handles=%u\n",mode?"instrumented":"baseline",second+1,samples[second+1].calls,(unsigned long long)samples[second+1].private_bytes,samples[second+1].handles);
+  }
+ }
+ reference_target=clone;return TRUE;
+}
 static void *allocate_near(unsigned char *image){
  IMAGE_NT_HEADERS64 *nt=(IMAGE_NT_HEADERS64 *)(image+((IMAGE_DOS_HEADER *)image)->e_lfanew);
  uintptr_t cursor=((uintptr_t)image+nt->OptionalHeader.SizeOfImage+0xffff)&~(uintptr_t)0xffff;
@@ -168,10 +235,22 @@ static void *allocate_near(unsigned char *image){
  return NULL;
 }
 int wmain(int argc,wchar_t **argv){
- if(argc!=4 && argc!=5)return 2;
+ if(argc<4 || argc>6)return 2;
  worker_mode=argc==5 && !wcscmp(argv[4],L"worker");
  nested_mode=argc==5 && !wcscmp(argv[4],L"nested");
- if(argc==5 && !worker_mode && !nested_mode)return 2;
+ cost_mode=argc==5 && !wcscmp(argv[4],L"cost");
+ endurance_mode=argc==6 && !wcscmp(argv[4],L"endurance");
+ if(argc>=5 && !worker_mode && !nested_mode && !cost_mode && !endurance_mode)return 2;
+ if(endurance_mode){wchar_t *end=NULL;unsigned long seconds=wcstoul(argv[5],&end,10);if(!argv[5][0]||!end||*end||seconds<6||seconds>7200)return 2;endurance_seconds=(unsigned)seconds;}
+ DWORD_PTR old_affinity=0;
+ if(cost_mode || endurance_mode){
+  DWORD_PTR allowed=0,system=0;
+  if(!GetProcessAffinityMask(GetCurrentProcess(),&allowed,&system)||!allowed)return 21;
+  DWORD_PTR selected=allowed&(~allowed+1);
+  old_affinity=SetThreadAffinityMask(GetCurrentThread(),selected);
+  if(!old_affinity)return 21;
+  cost_affinity=(uint64_t)selected;
+ }
  uint32_t source_rva=worker_mode?0x191700:0xa930,source_size=worker_mode?673:155;
  if(_setmode(_fileno(stdin),_O_BINARY)==-1)return 2;
  SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
@@ -246,6 +325,13 @@ int wmain(int argc,wchar_t **argv){
  unsigned char *info=memory+functions[1].UnwindData;
  uint32_t info_bytes=4+((info[2]+1)&~1)*2;
  unsigned char *descriptor=info+info_bytes+4;
+ /* The canonical source runtime entry must never be replaceable by a
+  * secondary chained record (or an adjacent unrelated procedure). */
+ uint32_t *source_runtime=(uint32_t *)(descriptor+16);
+ *source_runtime+=12;
+ BOOL wrong_source=verifier.validate((uintptr_t)image,(uintptr_t)memory,size,functions,source_rva,source_size);
+ *source_runtime-=12;
+ if(wrong_source){fprintf(stderr,"native validator accepted a changed source runtime entry\n");return 14;}
  uint32_t scope_at=0;memcpy(&scope_at,descriptor+52,4);
  uint32_t *landing=(uint32_t *)(descriptor+scope_at+4);
  *landing^=1;
@@ -273,7 +359,7 @@ int wmain(int argc,wchar_t **argv){
  reference_flush=capture_flush.flush;
  reference_target=(uintptr_t)memory;
  fprintf(stderr,"cloned Delphi: %s\n",worker_mode?"typed Exception catch, normal return and Go metrics":"original handler, capture/resume/reraise and cleanup");
- if(!pairs(100) || bad || (worker_mode?(caught!=0 || typed_exceptions!=104):caught!=(nested_mode?416:104))){fprintf(stderr,"clone failed caught=%ld code=%lx bad=%ld\n",caught,observed_exception,bad);return 12;}
+ if(!(endurance_mode?reference_endurance((uintptr_t)(image+source_rva),(uintptr_t)memory):cost_mode?reference_cost((uintptr_t)(image+source_rva),(uintptr_t)memory):pairs(100)) || bad || (worker_mode?(caught!=0 || typed_exceptions!=104):caught!=(endurance_mode?(LONG)(9+endurance_seconds*30):cost_mode?209:nested_mode?416:104))){fprintf(stderr,"clone failed caught=%ld code=%lx bad=%ld\n",caught,observed_exception,bad);return 12;}
  if(sender){
   DWORD status=1;
   command_stop=TRUE;
@@ -282,10 +368,28 @@ int wmain(int argc,wchar_t **argv){
   CloseHandle(sender);CloseHandle(command_ready);CloseHandle(command_done);
  }
  uint32_t entries=0,returns=0,unwinds=0;
- if(!capture_finish.finish(&entries,&returns,&unwinds) || entries!=(nested_mode?800u:200u) || returns!=(worker_mode?200u:nested_mode?400u:100u) || unwinds!=(worker_mode?0u:nested_mode?400u:100u) || (nested_mode && max_nested_depth!=3)){fprintf(stderr,"native capture incomplete enter=%u return=%u unwind=%u\n",entries,returns,unwinds);return 17;}
+ if(!capture_finish.finish(&entries,&returns,&unwinds) || entries!=(endurance_mode?10u+endurance_seconds*30:cost_mode?210u:nested_mode?800u:200u) || returns!=(endurance_mode?5u+endurance_seconds*15:cost_mode?105u:worker_mode?200u:nested_mode?400u:100u) || unwinds!=(endurance_mode?5u+endurance_seconds*15:cost_mode?105u:worker_mode?0u:nested_mode?400u:100u) || (nested_mode && max_nested_depth!=3)){fprintf(stderr,"native capture incomplete enter=%u return=%u unwind=%u\n",entries,returns,unwinds);return 17;}
  if((!worker_mode && observed_exception!=0x0eedfadeu) || memcmp(original,image+source_rva,source_size))return 15;
  if(!RtlDeleteFunctionTable(functions)||!VirtualFree(memory,0,MEM_RELEASE))return 13;
- printf("{\"baseline_pairs\":4,\"instrumented_pairs\":100,\"entries\":%u,\"returns\":%u,\"unwinds\":%u,\"caught\":%ld,\"exception_code\":%lu,\"typed_exceptions\":%ld,\"nested_filter_depth\":%u}\n",entries,returns,unwinds,caught,observed_exception,typed_exceptions,max_nested_depth);fflush(stdout);
+ printf("{\"baseline_pairs\":%u,\"instrumented_pairs\":%u,\"entries\":%u,\"returns\":%u,\"unwinds\":%u,\"caught\":%ld,\"exception_code\":%lu,\"typed_exceptions\":%ld,\"nested_filter_depth\":%u",endurance_mode?4u+endurance_seconds*15:cost_mode?104u:4u,endurance_mode?5u+endurance_seconds*15:cost_mode?105u:100u,entries,returns,unwinds,caught,observed_exception,typed_exceptions,max_nested_depth);
+ if(cost_mode){
+  printf(",\"cost\":{\"clock_hz\":%llu,\"affinity_mask\":%llu,\"warmup_pairs\":%u,\"pairs_per_trial\":%u,\"calls_per_pair\":2,\"trials\":[",(unsigned long long)cost_frequency,(unsigned long long)cost_affinity,COST_WARMUP_PAIRS,COST_PAIRS);
+  for(unsigned i=0;i<COST_TRIALS;i++)printf("%s{\"baseline_first\":%s,\"baseline_ticks\":%llu,\"instrumented_ticks\":%llu}",i?",":"",cost_trials[i].baseline_first?"true":"false",(unsigned long long)cost_trials[i].baseline_ticks,(unsigned long long)cost_trials[i].instrumented_ticks);
+  printf("]}");
+ }
+ if(endurance_mode){
+  printf(",\"endurance\":{\"seconds_per_mode\":%u,\"clock_hz\":%llu,\"affinity_mask\":%llu,\"warmup_pairs\":5,\"calls_per_second\":30,\"adapter_resident_in_baseline\":true,\"modes\":[",endurance_seconds,(unsigned long long)cost_frequency,(unsigned long long)cost_affinity);
+  for(unsigned mode=0;mode<2;mode++){
+   printf("%s{\"instrumented\":%s,\"samples\":[",mode?",":"",mode?"true":"false");
+   for(unsigned i=0;i<=endurance_seconds;i++){ReferenceResourceSample *sample=&resource_samples[mode][i];
+    printf("%s{\"qpc\":%llu,\"calls\":%u,\"call_ticks\":%llu,\"private_bytes\":%llu,\"working_set_bytes\":%llu,\"user_100ns\":%llu,\"kernel_100ns\":%llu,\"handles\":%u}",i?",":"",(unsigned long long)sample->qpc,sample->calls,(unsigned long long)sample->call_ticks,(unsigned long long)sample->private_bytes,(unsigned long long)sample->working_set_bytes,(unsigned long long)sample->user_100ns,(unsigned long long)sample->kernel_100ns,sample->handles);
+   }
+   printf("]}");free(resource_samples[mode]);
+  }
+  printf("]}");
+ }
+ if((cost_mode||endurance_mode) && !SetThreadAffinityMask(GetCurrentThread(),old_affinity))return 21;
+ printf("}\n");fflush(stdout);
  /* ExitProcess owns RTL/worker teardown; never unload a DLL underneath its worker. */
  return 0;
 }

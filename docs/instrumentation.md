@@ -1203,3 +1203,85 @@ do retorno. Os três cenários de literais exigem 10 resultados corretos por thr
 em três threads. Um oráculo separado usa RtlVirtualUnwind em pilhas privadas para
 cada registrador, no prólogo, corpo clobberado e fases do epílogo. Essa evidência
 C/assembly não certifica uma versão do Delphi.
+
+### Scopes Delphi em cadeias herdadas contíguas
+
+O handler Delphi e o resolvedor tipado conferidos também aceitam fragmentos
+contíguos CHAININFO v1 que apenas herdam o frame primário, ligando ao primário
+ou ao fragmento anterior. A cópia usa um frame shadow com as mesmas ações,
+traduzindo scopes/landings e tabelas tipadas pelo mapa completo de PCs. O
+validador nativo confere cada registro da cadeia na imagem carregada; APHOOKF
+continua sendo o mínimo para handlers herdados. Saves locais e gaps com scopes
+Delphi continuam recusados.
+
+O ensaio deriva duas cadeias da release fixada, usando somente padding zero em
+.pdata. Altera tamanho da tabela/seção e registros de unwind, sem mudar qualquer
+byte de seção executável, handlers, scopes, imports ou relocações. Não representa
+metadados emitidos por um compilador. Cada filho Windows compara baseline e
+instrumentado com esse mesmo build derivado: construtor/catch/reraise, captura
+Exception/EReadError na worker e busca aninhada com quatro frames. As métricas
+usam o hash da imagem derivada; relatórios separados guardam também hash fonte,
+offsets de divisão e `compiler_emitted_metadata=false`.
+
+### Custo pareado no construtor Delphi da referência
+
+O ensaio `TestReferenceDelphiPairedInstrumentedCost` usa o mesmo construtor e
+handler real da DLL fixada, sem alterar a imagem. Fixa a thread em uma CPU
+permitida, aquece original e cópia e executa cinco rodadas de 20 pares normal/falha
+em cada modo, alternando a ordem baseline/instrumentado. Cada par contém duas
+chamadas, com os mesmos argumentos, efeitos no objeto e exceção esperada.
+
+QPC cerca somente o loop de pares. A drenagem síncrona ocorre depois do bloco;
+o teste guarda frequência, afinidade, ordem e ticks brutos em
+`reference-delphi-cost.json`. As métricas incluem os cinco pares de aquecimento
+instrumentado: 210 chamadas, 105 retornos e 105 unwinds, sem frames abertos,
+abandonados ou perdas. Os intervalos medidos excluem esse aquecimento. Não dividir
+o tempo de um par como se os caminhos normal e excepcional custassem o mesmo.
+
+O valor inclui probes, callbacks, tracking de frames, publicação no ring e bridge
+SEH, além do harness de verificação comum aos dois modos. Não inclui drenagem,
+transporte, consumidor Go ou interface. Não estima o overhead de uma aplicação
+inteira nem certifica Delphi 10.4; o compilador e a carga próprios continuam no
+#61. Não há limiar artificial de desempenho para aprovar o runner: resultados e
+contagens precisam coincidir, e os custos brutos ficam disponíveis por rodada.
+
+### Operação prolongada com código Delphi da release fixada
+
+`Original Delphi endurance` executa no Windows hospedado sem instalar compilador.
+O input `seconds_per_mode` aceita 6..7200; o padrão é uma hora baseline e uma
+hora instrumentada. A CI comum executa o mesmo ensaio por seis segundos por modo.
+São 15 pares normal/falha por segundo, ou 30 chamadas/s por ritmo da carga,
+sem tratar essa taxa como capacidade máxima do profiler. O aquecimento
+instrumentado adiciona dez chamadas aos totais: `10 + 30 * segundos` calls,
+metade retornos e metade unwinds. Finalização exige zero perda/frames pendentes.
+
+Cada modo observa QPC, ticks do trabalho, chamadas, memória privada, working set,
+handles e CPU user/kernel em unidades explícitas de 100 ns a cada segundo. Os
+handles não podem terminar acima da observação inicial. Memória/CPU ficam
+registradas sem impor budgets artificiais. A thread usa uma CPU permitida.
+O host nativo, o adaptador, os rings e arrays de observação já estão residentes
+no baseline; o experimento mede crescimento e custo dos caminhos exercitados,
+sem incluir o consumidor Go/interface. O consumidor interpreta o arquivo de
+eventos depois da execução e confere os totais de chamadas e unwind.
+
+Relatórios `reference-delphi-endurance.json` e `...-metrics.ndjson` guardam os
+dados. A rotina e o handler continuam sendo os da DLL fixada; o ensaio não
+comprova uma versão nova de compilador nem substitui a aceitação #61. O workflow
+verifica o SHA de checkout e guarda os relatórios mesmo se outra verificação
+falhar. O teste longo só é anunciado como concluído depois do resultado real.
+
+### Codificações vetoriais antes da validação escalar
+
+Todos os caminhos de decodificação do planejador passam pelo mesmo gate de
+codificação. VEX/EVEX/XOP ficam fora do subconjunto atual. A versão fixada de
+x86asm pode informar o tamanho de VMOVUPS, mas apresentar seus operandos como
+ADC escalar; isso não prova registradores, tamanho de acesso ou estado vetorial.
+A recusa acontece antes de construir plano, fingerprint de handler ou mapa de
+instruções/scopes. Falhas do decoder mantêm a classificação ErrUnsupported.
+
+O gate examina apenas os prefixos da instrução, após os prefixos legados/REX.
+Bytes C4/C5/62/8F em imediatos ou deslocamentos são dados e permanecem válidos.
+POP legado não é confundido com XOP. Regressões reproduziram a aceitação anterior
+nos quatro planejadores e agora exigem recusa de loads/stores VEX, EVEX e XOP,
+com controles positivos SSE e dados imediatos. Isso corrige uma aceitação falsa;
+não acrescenta suporte AVX nem muda o ABI nativo.

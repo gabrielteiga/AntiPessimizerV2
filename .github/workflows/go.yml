@@ -94,6 +94,12 @@ jobs:
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-metrics.ndjson
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-typed.json
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-typed-metrics.ndjson
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-endurance.json
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-endurance-metrics.ndjson
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-cost.json
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-cost-metrics.ndjson
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-chain-*.json
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-chain-*-metrics.ndjson
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-nested.json
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-nested-metrics.ndjson
           if-no-files-found: error

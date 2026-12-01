@@ -11,11 +11,13 @@ import (
 	"github.com/gabrielteiga/AntiPessimizerV2/internal/instrumentation"
 	"github.com/gabrielteiga/AntiPessimizerV2/internal/instrumentation/x64"
 	"github.com/gabrielteiga/AntiPessimizerV2/internal/profiling"
+	"github.com/gabrielteiga/AntiPessimizerV2/internal/testfixture"
 	"golang.org/x/sys/windows"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,15 +27,69 @@ const referenceExceptionDLLSHA = "1c1bf9288a3bfd05303f2b9a86d29693c0a449e716f575
 const referenceExceptionFingerprint = "8ebb487813ebd0e56320833793e013dc48ea3e030dfd64f2157743835e165229"
 
 func TestReferenceDelphiExceptionHandlerPreservesCatchAndReraise(t *testing.T) {
-	referenceDelphiExceptionCase(t, false, false)
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{})
 }
 func TestReferenceDelphiTypedHandlerCatchesWorkerReadFailure(t *testing.T) {
-	referenceDelphiExceptionCase(t, true, false)
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{typed: true})
 }
 func TestReferenceDelphiNestedExceptionSearchPreservesReentrantFrames(t *testing.T) {
-	referenceDelphiExceptionCase(t, false, true)
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{nested: true})
 }
-func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
+func TestReferenceDelphiInheritedScopeChains(t *testing.T) {
+	t.Run("catch and reraise", func(t *testing.T) { referenceDelphiExceptionCase(t, referenceExceptionOptions{inherited: true}) })
+	t.Run("typed catch", func(t *testing.T) {
+		referenceDelphiExceptionCase(t, referenceExceptionOptions{typed: true, inherited: true})
+	})
+	t.Run("nested search", func(t *testing.T) {
+		referenceDelphiExceptionCase(t, referenceExceptionOptions{nested: true, inherited: true})
+	})
+}
+
+type referenceExceptionOptions struct {
+	typed, nested, inherited, cost bool
+	enduranceSeconds               int
+}
+type referenceResourceSample struct {
+	QPC             uint64 `json:"qpc"`
+	Calls           uint64 `json:"calls"`
+	CallTicks       uint64 `json:"call_ticks"`
+	PrivateBytes    uint64 `json:"private_bytes"`
+	WorkingSetBytes uint64 `json:"working_set_bytes"`
+	User100ns       uint64 `json:"user_100ns"`
+	Kernel100ns     uint64 `json:"kernel_100ns"`
+	Handles         uint64 `json:"handles"`
+}
+type referenceEnduranceReport struct {
+	Seconds          uint32 `json:"seconds_per_mode"`
+	ClockHz          uint64 `json:"clock_hz"`
+	AffinityMask     uint64 `json:"affinity_mask"`
+	WarmupPairs      uint32 `json:"warmup_pairs"`
+	CallsPerSecond   uint32 `json:"calls_per_second"`
+	ResidentBaseline bool   `json:"adapter_resident_in_baseline"`
+	Modes            []struct {
+		Instrumented bool                      `json:"instrumented"`
+		Samples      []referenceResourceSample `json:"samples"`
+	} `json:"modes"`
+}
+
+func TestReferenceDelphiInstrumentedEndurance(t *testing.T) {
+	seconds := 6
+	if value := os.Getenv("AP_REFERENCE_DELPHI_ENDURANCE_SECONDS"); value != "" {
+		var err error
+		seconds, err = strconv.Atoi(value)
+		if err != nil || seconds < 6 || seconds > 7200 {
+			t.Fatal("reference endurance duration must be 6..7200 seconds")
+		}
+	}
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{enduranceSeconds: seconds})
+}
+
+func TestReferenceDelphiPairedInstrumentedCost(t *testing.T) {
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{cost: true})
+}
+func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOptions) {
+	typed, nested, inherited, cost := options.typed, options.nested, options.inherited, options.cost
+	endurance := options.enduranceSeconds
 	rva, size, style := uint32(0xa930), uint32(155), uint32(2)
 	returns, unwinds, caught, code, typedExceptions := uint32(100), uint32(100), uint32(104), uint32(0x0eedfade), uint32(0)
 	if typed {
@@ -43,6 +99,16 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	entries, filterDepth := uint32(200), uint32(0)
 	if nested {
 		entries, returns, unwinds, caught, filterDepth = 800, 400, 400, 416, 3
+	}
+	baselinePairs, instrumentedPairs := uint32(4), uint32(100)
+	if cost {
+		entries, returns, unwinds, caught = 210, 105, 105, 209
+		baselinePairs, instrumentedPairs = 104, 105
+	}
+	if endurance > 0 {
+		n := uint32(endurance)
+		entries, returns, unwinds, caught = 10+n*30, 5+n*15, 5+n*15, 9+n*30
+		baselinePairs, instrumentedPairs = 4+n*15, 5+n*15
 	}
 	path := os.Getenv("AP_REFERENCE_DELPHI_DLL")
 	if path == "" {
@@ -55,12 +121,35 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	if got := fmt.Sprintf("%x", sha256.Sum256(image)); got != referenceExceptionDLLSHA {
 		t.Fatal("original hash changed; refuse execution", got)
 	}
+	var splits []uint32
+	derivedHash := ""
+	imageSHA := referenceExceptionDLLSHA
+	if inherited {
+		splits = []uint32{24, 44}
+		if typed {
+			splits = []uint32{28, 48}
+		}
+		image, err = testfixture.InheritedImage(image, rva, splits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		derivedHash = fmt.Sprintf("%x", sha256.Sum256(image))
+		imageSHA = derivedHash
+		path = filepath.Join(t.TempDir(), "AntiPessimizerDLL.dll")
+		if err := os.WriteFile(path, image, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	lab := os.Getenv("AP_NATIVE_LAB")
 	if lab == "" {
 		t.Fatal("controlled native reference child is required")
 	}
 	directory := filepath.Dir(lab)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	timeout := 20 * time.Second
+	if endurance > 0 {
+		timeout = time.Duration(endurance*2+60) * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	eventPath := filepath.Join(t.TempDir(), "original-delphi-events.bin")
 	child := exec.CommandContext(ctx, filepath.Join(directory, "APReferenceException.exe"), path, filepath.Join(directory, "APReferenceAdapter.dll"), eventPath)
@@ -68,6 +157,10 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 		child.Args = append(child.Args, "worker")
 	} else if nested {
 		child.Args = append(child.Args, "nested")
+	} else if cost {
+		child.Args = append(child.Args, "cost")
+	} else if endurance > 0 {
+		child.Args = append(child.Args, "endurance", strconv.Itoa(endurance))
 	}
 	stdout, err := child.StdoutPipe()
 	if err != nil {
@@ -79,6 +172,9 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	}
 	var diagnostics bytes.Buffer
 	child.Stderr = &diagnostics
+	if endurance > 0 {
+		child.Stderr = io.MultiWriter(&diagnostics, os.Stderr)
+	}
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +187,11 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 		}
 		t.Log(diagnostics.String())
 	}()
-	reader := bufio.NewReader(io.LimitReader(stdout, 16<<10))
+	textLimit := int64(16 << 10)
+	if endurance > 0 {
+		textLimit += int64(endurance+1) * 2 * 512
+	}
+	reader := bufio.NewReader(io.LimitReader(stdout, textLimit))
 	line, err := reader.ReadBytes('\n')
 	if err != nil {
 		t.Fatal("original baseline did not complete", err)
@@ -107,10 +207,34 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !plan.RelocatedHandler || plan.HandlerScopeStyle != style || plan.OriginalHandlerRVA != 0xd7a0 {
+	if plan.InheritedHandler != inherited || !plan.RelocatedHandler || plan.HandlerScopeStyle != style || plan.OriginalHandlerRVA != 0xd7a0 {
 		t.Fatal("reviewed Delphi scopes were not recognized")
 	}
-	if typed {
+	if inherited {
+		for _, version := range []string{"APHOOKE\x00", "APHOOKF\x00"} {
+			hello := make([]byte, 61)
+			copy(hello, version)
+			binary.LittleEndian.PutUint64(hello[8:], offer.Loaded)
+			binary.LittleEndian.PutUint64(hello[16:], offer.Allocation)
+			binary.LittleEndian.PutUint32(hello[24:], largeHookStride+48)
+			binary.LittleEndian.PutUint32(hello[28:], 1)
+			binary.LittleEndian.PutUint64(hello[32:], offer.Enter)
+			binary.LittleEndian.PutUint64(hello[40:], offer.Exit)
+			binary.LittleEndian.PutUint64(hello[48:], offer.Unwind)
+			binary.LittleEndian.PutUint32(hello[56:], size)
+			hello[60] = 1
+			stream := &hookStream{in: bytes.NewReader(hello)}
+			err := installHooks(stream, image, []Procedure{{17, rva}})
+			if version[6] == 'E' {
+				if err == nil || !strings.Contains(err.Error(), "require APHOOKF") || stream.out.Len() != 1 {
+					t.Fatal("old adapter received inherited Delphi scopes", err)
+				}
+			} else if err != nil {
+				t.Fatal("inherited Delphi protocol", err)
+			}
+		}
+	}
+	if typed && !inherited {
 		for _, version := range []string{"APHOOK6\x00", "APHOOK7\x00"} {
 			hello := make([]byte, 61)
 			copy(hello, version)
@@ -153,6 +277,19 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 		t.Fatal("real Delphi exception flow failed", readErr, waitErr, string(result))
 	}
 	var report struct {
+		Endurance *referenceEnduranceReport `json:"endurance,omitempty"`
+		Cost      *struct {
+			ClockHz       uint64 `json:"clock_hz"`
+			AffinityMask  uint64 `json:"affinity_mask"`
+			WarmupPairs   uint32 `json:"warmup_pairs"`
+			PairsPerTrial uint32 `json:"pairs_per_trial"`
+			CallsPerPair  uint32 `json:"calls_per_pair"`
+			Trials        []struct {
+				BaselineFirst     bool   `json:"baseline_first"`
+				BaselineTicks     uint64 `json:"baseline_ticks"`
+				InstrumentedTicks uint64 `json:"instrumented_ticks"`
+			} `json:"trials"`
+		} `json:"cost,omitempty"`
 		BaselinePairs     uint32 `json:"baseline_pairs"`
 		InstrumentedPairs uint32 `json:"instrumented_pairs"`
 		Entries           uint32 `json:"entries"`
@@ -166,7 +303,7 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	if err := json.Unmarshal(result, &report); err != nil {
 		t.Fatal(err, string(result))
 	}
-	if report.BaselinePairs != 4 || report.InstrumentedPairs != 100 || report.Entries != entries || report.Returns != returns || report.Caught != caught || report.Unwinds != unwinds || report.ExceptionCode != code || report.TypedExceptions != typedExceptions || report.NestedFilterDepth != filterDepth {
+	if report.BaselinePairs != baselinePairs || report.InstrumentedPairs != instrumentedPairs || report.Entries != entries || report.Returns != returns || report.Caught != caught || report.Unwinds != unwinds || report.ExceptionCode != code || report.TypedExceptions != typedExceptions || report.NestedFilterDepth != filterDepth {
 		t.Fatal("real Delphi exception counts", report)
 	}
 	events, err := os.ReadFile(eventPath)
@@ -229,7 +366,7 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	creation := windows.Filetime{LowDateTime: uint32(offer.Created), HighDateTime: uint32(offer.Created >> 32)}
 	target := profiling.Target{PID: offer.PID, Start: time.Unix(0, creation.Nanoseconds()).UTC(), Image: "APReferenceException.exe"}
 	var metrics bytes.Buffer
-	if err := consumeCapture(ctx, readerNative, target, "original-delphi-exceptions", []instrumentation.Procedure{{ID: 17, Location: profiling.Location{ModuleID: "sha256:" + referenceExceptionDLLSHA, Module: "AntiPessimizerDLL.dll", RVA: fmt.Sprintf("0x%016x", rva), Procedure: fmt.Sprintf("reviewed RVA %#x (no TDS)", rva), Status: "resolved"}}}, &metrics, func() error { return nil }, func(context.Context) error { return nil }); err != nil {
+	if err := consumeCapture(ctx, readerNative, target, "original-delphi-exceptions", []instrumentation.Procedure{{ID: 17, Location: profiling.Location{ModuleID: "sha256:" + imageSHA, Module: "AntiPessimizerDLL.dll", RVA: fmt.Sprintf("0x%016x", rva), Procedure: fmt.Sprintf("reviewed RVA %#x (no TDS)", rva), Status: "resolved"}}}, &metrics, func() error { return nil }, func(context.Context) error { return nil }); err != nil {
 		t.Fatal("real Delphi native accounting", err)
 	}
 	records, err := instrumentation.ReadMetrics(bytes.NewReader(metrics.Bytes()))
@@ -247,11 +384,46 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 	if nested && (row.InclusiveTicks != outerTicks || row.ExclusiveTicks != outerTicks) {
 		t.Fatal("recursive Delphi time counted more than once", row, outerTicks)
 	}
+	if cost {
+		c := report.Cost
+		if c == nil || c.ClockHz != snapshot.Frequency || c.AffinityMask == 0 || c.AffinityMask&(c.AffinityMask-1) != 0 || c.WarmupPairs != 5 || c.PairsPerTrial != 20 || c.CallsPerPair != 2 || len(c.Trials) != 5 {
+			t.Fatal("invalid real Delphi cost protocol", c)
+		}
+		for i, trial := range c.Trials {
+			if trial.BaselineFirst != (i%2 == 0) || trial.BaselineTicks == 0 || trial.InstrumentedTicks == 0 {
+				t.Fatal("missing or reordered Delphi cost pair", i, trial)
+			}
+			scale := 1e9 / float64(c.ClockHz) / float64(c.PairsPerTrial)
+			t.Logf("real Delphi trial=%d baseline_first=%t normal/fault pair baseline=%.1f ns instrumented=%.1f ns ratio=%.3f; draining excluded", i, trial.BaselineFirst, float64(trial.BaselineTicks)*scale, float64(trial.InstrumentedTicks)*scale, float64(trial.InstrumentedTicks)/float64(trial.BaselineTicks))
+		}
+	} else if report.Cost != nil {
+		t.Fatal("unexpected cost measurements in ordinary reference case")
+	}
+	if endurance > 0 {
+		validateReferenceEndurance(t, report.Endurance, endurance, snapshot.Frequency)
+	} else if report.Endurance != nil {
+		t.Fatal("unexpected endurance measurements")
+	}
 	if output := os.Getenv("AP_REFERENCE_DELPHI_EXCEPTION_REPORT"); output != "" {
 		if typed {
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-typed.json")
 		} else if nested {
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-nested.json")
+		}
+		if cost {
+			output = filepath.Join(filepath.Dir(output), "reference-delphi-cost.json")
+		}
+		if endurance > 0 {
+			output = filepath.Join(filepath.Dir(output), "reference-delphi-endurance.json")
+		}
+		if inherited {
+			kind := "catch"
+			if typed {
+				kind = "typed"
+			} else if nested {
+				kind = "nested"
+			}
+			output = filepath.Join(filepath.Dir(output), "reference-delphi-chain-"+kind+".json")
 		}
 		evidence := struct {
 			Version            int                      `json:"version"`
@@ -260,7 +432,7 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 			ProcedureRVA       uint32                   `json:"procedure_rva"`
 			Result             any                      `json:"result"`
 			Metrics            instrumentation.Snapshot `json:"metrics"`
-		}{1, referenceExceptionDLLSHA, referenceExceptionFingerprint, rva, report, snapshot}
+		}{1, imageSHA, referenceExceptionFingerprint, rva, report, snapshot}
 		data, err := json.MarshalIndent(evidence, "", "  ")
 		if err != nil {
 			t.Fatal(err)
@@ -274,10 +446,76 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested bool) {
 		} else if nested {
 			name = "reference-delphi-nested-metrics.ndjson"
 		}
+		if inherited {
+			kind := "catch"
+			if typed {
+				kind = "typed"
+			} else if nested {
+				kind = "nested"
+			}
+			name = "reference-delphi-chain-" + kind + "-metrics.ndjson"
+		}
+		if cost {
+			name = "reference-delphi-cost-metrics.ndjson"
+		}
+		if endurance > 0 {
+			name = "reference-delphi-endurance-metrics.ndjson"
+		}
 		if err := os.WriteFile(filepath.Join(filepath.Dir(output), name), metrics.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if inherited {
+		t.Logf("derived unwind metadata: source SHA %s, derived SHA %s, RVA %#x, splits %v; executable code unchanged", referenceExceptionDLLSHA, derivedHash, rva, splits)
+		if output := os.Getenv("AP_REFERENCE_DELPHI_EXCEPTION_REPORT"); output != "" {
+			kind := "catch"
+			if typed {
+				kind = "typed"
+			} else if nested {
+				kind = "nested"
+			}
+			evidence := struct {
+				SourceSHA       string   `json:"source_image_sha256"`
+				DerivedSHA      string   `json:"derived_image_sha256"`
+				RVA             uint32   `json:"procedure_rva"`
+				Splits          []uint32 `json:"split_offsets"`
+				CompilerEmitted bool     `json:"compiler_emitted_metadata"`
+				CodeUnchanged   bool     `json:"executable_code_unchanged"`
+			}{referenceExceptionDLLSHA, derivedHash, rva, splits, false, true}
+			data, err := json.MarshalIndent(evidence, "", "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(filepath.Dir(output), "reference-delphi-chain-"+kind+"-provenance.json"), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	t.Logf("real Delphi native Go metrics: calls=%d unwind=%d inclusive=%d exclusive=%d QPC ticks; mean=%.3f ns frequency=%d Hz", row.Calls, row.UnwoundCalls, row.InclusiveTicks, row.ExclusiveTicks, row.AverageInclusiveNS, snapshot.Frequency)
 	t.Logf("original Delphi EH/UH: %d baseline pairs, %d instrumented normal/fault pairs, original handler capture/resume/reraise, %d entry probes and %d returns", report.BaselinePairs, report.InstrumentedPairs, report.Entries, report.Returns)
+}
+
+func validateReferenceEndurance(t *testing.T, report *referenceEnduranceReport, seconds int, frequency uint64) {
+	t.Helper()
+	if report == nil || report.Seconds != uint32(seconds) || report.ClockHz != frequency || report.AffinityMask == 0 || report.AffinityMask&(report.AffinityMask-1) != 0 || report.WarmupPairs != 5 || report.CallsPerSecond != 30 || !report.ResidentBaseline || len(report.Modes) != 2 {
+		t.Fatal("invalid Delphi reference endurance protocol", report)
+	}
+	for index, mode := range report.Modes {
+		if mode.Instrumented != (index == 1) || len(mode.Samples) != seconds+1 {
+			t.Fatal("missing reference resource observations", index)
+		}
+		for i, sample := range mode.Samples {
+			if sample.Calls != uint64(i)*30 || sample.QPC == 0 || sample.PrivateBytes == 0 || sample.WorkingSetBytes == 0 || sample.Handles == 0 || i == 0 && sample.CallTicks != 0 {
+				t.Fatal("invalid reference resource sample", i, sample)
+			}
+			if i > 0 && (sample.QPC <= mode.Samples[i-1].QPC || sample.CallTicks <= mode.Samples[i-1].CallTicks || sample.User100ns < mode.Samples[i-1].User100ns || sample.Kernel100ns < mode.Samples[i-1].Kernel100ns) {
+				t.Fatal("reference clocks went backwards", i)
+			}
+		}
+		first, last := mode.Samples[0], mode.Samples[len(mode.Samples)-1]
+		if last.QPC-first.QPC < uint64(seconds)*frequency || last.Handles > first.Handles {
+			t.Fatal("reference duration or handle ownership changed", first, last)
+		}
+		t.Logf("real Delphi endurance instrumented=%t seconds=%d calls=%d paced_calls_per_second=%.3f private_growth=%d handles=%d->%d cpu_seconds=%.6f", mode.Instrumented, seconds, last.Calls, float64(last.Calls)*float64(frequency)/float64(last.QPC-first.QPC), int64(last.PrivateBytes)-int64(first.PrivateBytes), first.Handles, last.Handles, float64(last.User100ns-first.User100ns+last.Kernel100ns-first.Kernel100ns)/1e7)
+	}
 }
