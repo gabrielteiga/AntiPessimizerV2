@@ -1,6 +1,6 @@
 /* Isolated child for the pinned original Delphi DLL. It owns the original
  * worker's fixed pipe, initializes the real RTL and never patches source code.
- * Parent verifies the complete DLL SHA before starting this executable. */
+ * Parent verifies the pinned DLL SHA; derived cases change unwind metadata only. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdint.h>
@@ -246,6 +246,13 @@ int wmain(int argc,wchar_t **argv){
  unsigned char *info=memory+functions[1].UnwindData;
  uint32_t info_bytes=4+((info[2]+1)&~1)*2;
  unsigned char *descriptor=info+info_bytes+4;
+ /* The canonical source runtime entry must never be replaceable by a
+  * secondary chained record (or an adjacent unrelated procedure). */
+ uint32_t *source_runtime=(uint32_t *)(descriptor+16);
+ *source_runtime+=12;
+ BOOL wrong_source=verifier.validate((uintptr_t)image,(uintptr_t)memory,size,functions,source_rva,source_size);
+ *source_runtime-=12;
+ if(wrong_source){fprintf(stderr,"native validator accepted a changed source runtime entry\n");return 14;}
  uint32_t scope_at=0;memcpy(&scope_at,descriptor+52,4);
  uint32_t *landing=(uint32_t *)(descriptor+scope_at+4);
  *landing^=1;

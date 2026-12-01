@@ -73,7 +73,7 @@ Quatro gates permanecem abertos:
 1. Variantes Delphi e exceções tipadas aninhadas/recursivas efetivamente emitidas
    pelo compilador alvo; não liberar fingerprints desconhecidos.
 2. Outros layouts necessários de código/unwind/tails/símbolos além dos conferidos.
-   Scopes Delphi com cadeias/saves locais/gaps continuam recusados. Outros formatos
+   Scopes Delphi com saves locais/gaps continuam recusados; cadeias contíguas herdadas são tratadas no bloco após #120. Outros formatos
    de unwind, destinos de tail dinâmicos e tabelas não comprovadas não são aceitos.
 3. EXE/TDS próprios realmente compilados no Delphi 10.4 e conferidos sob ASLR.
 4. Custo e operação prolongada em cargas Delphi representativas.
@@ -238,3 +238,25 @@ manifesto inicial com SHA/hashes e conferência NoSymbols sob ASLR. Catálogos e
 resoluções/stderr são gravados antes das validações. Sincronizar a main final
 para obter o coletor e o downloader de #119 antes do push consolidado.
 Autoria/committer Gabriel Teiga conferidos; hooks continuam ativos.
+
+
+## Cadeias Delphi após #120
+
+Main real `b8f114bfe77891811d26c2426aa4df4e6b32120b`, árvore
+`6e4624201e5396cb5754e03caa7b201d44a23411`, igual ao head #120 aprovado
+`754a7532b0d0309588ab3a2fbe6e81138244e009`. Pós-merge Go 46640821013 e
+owner 46640821016 aprovados. #61 remoto está em e6668935025502ae196585578fd4126def940884,
+com cinco checks públicos aprovados; licenciado 46641274419 segue sem runner.
+A retomada consolidada está na branch #61; consultar seu head remoto antes de agir.
+
+Worktree `AntiPessimizerV2-delphi-chain`, branch `feat/verified-delphi-scope-chains`:
+libera somente scopes Delphi conferidos com CHAININFO v1 contíguo e nenhuma
+ação local. Gaps/saves locais Delphi continuam bloqueados. Prova automatizada
+usa uma cópia derivada da DLL fixada, alterando exclusivamente metadados de
+.pdata/padding zero; seções executáveis são comparadas byte a byte. Não é
+compilação nova nem certificação Delphi 10.4. Cadeias de três fragmentos usam
+links ao primário/anterior. CI precisa comparar retorno/catch tipado/reraise e
+busca aninhada no handler real, com contagens/ticks e source runtime entry
+conferidos pelo validador nativo de produção. Relatórios derivados têm hash
+próprio e proveniência, sem sobrescrever relatórios da release original.
+Exigir todos os checks no SHA exato e CI pós-merge; manter autoria Gabriel Teiga.

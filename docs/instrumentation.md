@@ -1203,3 +1203,22 @@ do retorno. Os três cenários de literais exigem 10 resultados corretos por thr
 em três threads. Um oráculo separado usa RtlVirtualUnwind em pilhas privadas para
 cada registrador, no prólogo, corpo clobberado e fases do epílogo. Essa evidência
 C/assembly não certifica uma versão do Delphi.
+
+### Scopes Delphi em cadeias herdadas contíguas
+
+O handler Delphi e o resolvedor tipado conferidos também aceitam fragmentos
+contíguos CHAININFO v1 que apenas herdam o frame primário, ligando ao primário
+ou ao fragmento anterior. A cópia usa um frame shadow com as mesmas ações,
+traduzindo scopes/landings e tabelas tipadas pelo mapa completo de PCs. O
+validador nativo confere cada registro da cadeia na imagem carregada; APHOOKF
+continua sendo o mínimo para handlers herdados. Saves locais e gaps com scopes
+Delphi continuam recusados.
+
+O ensaio deriva duas cadeias da release fixada, usando somente padding zero em
+.pdata. Altera tamanho da tabela/seção e registros de unwind, sem mudar qualquer
+byte de seção executável, handlers, scopes, imports ou relocações. Não representa
+metadados emitidos por um compilador. Cada filho Windows compara baseline e
+instrumentado com esse mesmo build derivado: construtor/catch/reraise, captura
+Exception/EReadError na worker e busca aninhada com quatro frames. As métricas
+usam o hash da imagem derivada; relatórios separados guardam também hash fonte,
+offsets de divisão e `compiler_emitted_metadata=false`.
