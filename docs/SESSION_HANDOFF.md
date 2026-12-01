@@ -260,3 +260,23 @@ busca aninhada no handler real, com contagens/ticks e source runtime entry
 conferidos pelo validador nativo de produção. Relatórios derivados têm hash
 próprio e proveniência, sem sobrescrever relatórios da release original.
 Exigir todos os checks no SHA exato e CI pós-merge; manter autoria Gabriel Teiga.
+
+
+## Custo real da referência após #121
+
+#121 integrado em `e3c243122dedb4c1ddba0dcfa54344df13cc13b1`, árvore
+`137cfdc4d3c55c4e2aac9e582ce870e3ef774ecd`, igual ao head aprovado
+`6ec95f66e348d46af08fa61dcbf3d9b4cb4012d2`. Cinco checks aprovados.
+Pós-merge Go 46648281452 e owner 46648281395: reconsultar. Não reaplicar cadeias
+Delphi contíguas; os três cenários de handler real passaram no Windows.
+
+Worktree `AntiPessimizerV2-delphi-reference-cost`, branch
+`test/real-delphi-paired-cost`: comparação de custo no construtor original com
+mesmos inputs e captura nativa real. Cinco rodadas alternadas de 20 pares
+normal/falha; afinidade em uma CPU, original/cópia aquecidos, dreno fora de QPC.
+O aquecimento instrumentado também é contabilizado: 210 calls/105 returns/105
+unwinds. O artefato cost registra ticks/frequência/ordem/afinidade; métricas em
+arquivo separado preservam os demais ensaios. Não é custo do consumidor Go nem
+certificação de versão; os quatro gates materiais permanecem abertos.
+Cross-vet e MinGW com warnings como erros passaram. Exigir CI no SHA exato e
+pós-merge. Sincronizar o #61 com a main final em um único push consolidado.

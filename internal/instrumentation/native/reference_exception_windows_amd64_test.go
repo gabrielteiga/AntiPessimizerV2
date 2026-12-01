@@ -26,20 +26,31 @@ const referenceExceptionDLLSHA = "1c1bf9288a3bfd05303f2b9a86d29693c0a449e716f575
 const referenceExceptionFingerprint = "8ebb487813ebd0e56320833793e013dc48ea3e030dfd64f2157743835e165229"
 
 func TestReferenceDelphiExceptionHandlerPreservesCatchAndReraise(t *testing.T) {
-	referenceDelphiExceptionCase(t, false, false, false)
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{})
 }
 func TestReferenceDelphiTypedHandlerCatchesWorkerReadFailure(t *testing.T) {
-	referenceDelphiExceptionCase(t, true, false, false)
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{typed: true})
 }
 func TestReferenceDelphiNestedExceptionSearchPreservesReentrantFrames(t *testing.T) {
-	referenceDelphiExceptionCase(t, false, true, false)
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{nested: true})
 }
 func TestReferenceDelphiInheritedScopeChains(t *testing.T) {
-	t.Run("catch and reraise", func(t *testing.T) { referenceDelphiExceptionCase(t, false, false, true) })
-	t.Run("typed catch", func(t *testing.T) { referenceDelphiExceptionCase(t, true, false, true) })
-	t.Run("nested search", func(t *testing.T) { referenceDelphiExceptionCase(t, false, true, true) })
+	t.Run("catch and reraise", func(t *testing.T) { referenceDelphiExceptionCase(t, referenceExceptionOptions{inherited: true}) })
+	t.Run("typed catch", func(t *testing.T) {
+		referenceDelphiExceptionCase(t, referenceExceptionOptions{typed: true, inherited: true})
+	})
+	t.Run("nested search", func(t *testing.T) {
+		referenceDelphiExceptionCase(t, referenceExceptionOptions{nested: true, inherited: true})
+	})
 }
-func referenceDelphiExceptionCase(t *testing.T, typed, nested, inherited bool) {
+
+type referenceExceptionOptions struct{ typed, nested, inherited, cost bool }
+
+func TestReferenceDelphiPairedInstrumentedCost(t *testing.T) {
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{cost: true})
+}
+func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOptions) {
+	typed, nested, inherited, cost := options.typed, options.nested, options.inherited, options.cost
 	rva, size, style := uint32(0xa930), uint32(155), uint32(2)
 	returns, unwinds, caught, code, typedExceptions := uint32(100), uint32(100), uint32(104), uint32(0x0eedfade), uint32(0)
 	if typed {
@@ -49,6 +60,11 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested, inherited bool) {
 	entries, filterDepth := uint32(200), uint32(0)
 	if nested {
 		entries, returns, unwinds, caught, filterDepth = 800, 400, 400, 416, 3
+	}
+	baselinePairs, instrumentedPairs := uint32(4), uint32(100)
+	if cost {
+		entries, returns, unwinds, caught = 210, 105, 105, 209
+		baselinePairs, instrumentedPairs = 104, 105
 	}
 	path := os.Getenv("AP_REFERENCE_DELPHI_DLL")
 	if path == "" {
@@ -93,6 +109,8 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested, inherited bool) {
 		child.Args = append(child.Args, "worker")
 	} else if nested {
 		child.Args = append(child.Args, "nested")
+	} else if cost {
+		child.Args = append(child.Args, "cost")
 	}
 	stdout, err := child.StdoutPipe()
 	if err != nil {
@@ -202,6 +220,18 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested, inherited bool) {
 		t.Fatal("real Delphi exception flow failed", readErr, waitErr, string(result))
 	}
 	var report struct {
+		Cost *struct {
+			ClockHz       uint64 `json:"clock_hz"`
+			AffinityMask  uint64 `json:"affinity_mask"`
+			WarmupPairs   uint32 `json:"warmup_pairs"`
+			PairsPerTrial uint32 `json:"pairs_per_trial"`
+			CallsPerPair  uint32 `json:"calls_per_pair"`
+			Trials        []struct {
+				BaselineFirst     bool   `json:"baseline_first"`
+				BaselineTicks     uint64 `json:"baseline_ticks"`
+				InstrumentedTicks uint64 `json:"instrumented_ticks"`
+			} `json:"trials"`
+		} `json:"cost,omitempty"`
 		BaselinePairs     uint32 `json:"baseline_pairs"`
 		InstrumentedPairs uint32 `json:"instrumented_pairs"`
 		Entries           uint32 `json:"entries"`
@@ -215,7 +245,7 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested, inherited bool) {
 	if err := json.Unmarshal(result, &report); err != nil {
 		t.Fatal(err, string(result))
 	}
-	if report.BaselinePairs != 4 || report.InstrumentedPairs != 100 || report.Entries != entries || report.Returns != returns || report.Caught != caught || report.Unwinds != unwinds || report.ExceptionCode != code || report.TypedExceptions != typedExceptions || report.NestedFilterDepth != filterDepth {
+	if report.BaselinePairs != baselinePairs || report.InstrumentedPairs != instrumentedPairs || report.Entries != entries || report.Returns != returns || report.Caught != caught || report.Unwinds != unwinds || report.ExceptionCode != code || report.TypedExceptions != typedExceptions || report.NestedFilterDepth != filterDepth {
 		t.Fatal("real Delphi exception counts", report)
 	}
 	events, err := os.ReadFile(eventPath)
@@ -296,11 +326,29 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested, inherited bool) {
 	if nested && (row.InclusiveTicks != outerTicks || row.ExclusiveTicks != outerTicks) {
 		t.Fatal("recursive Delphi time counted more than once", row, outerTicks)
 	}
+	if cost {
+		c := report.Cost
+		if c == nil || c.ClockHz != snapshot.Frequency || c.AffinityMask == 0 || c.AffinityMask&(c.AffinityMask-1) != 0 || c.WarmupPairs != 5 || c.PairsPerTrial != 20 || c.CallsPerPair != 2 || len(c.Trials) != 5 {
+			t.Fatal("invalid real Delphi cost protocol", c)
+		}
+		for i, trial := range c.Trials {
+			if trial.BaselineFirst != (i%2 == 0) || trial.BaselineTicks == 0 || trial.InstrumentedTicks == 0 {
+				t.Fatal("missing or reordered Delphi cost pair", i, trial)
+			}
+			scale := 1e9 / float64(c.ClockHz) / float64(c.PairsPerTrial)
+			t.Logf("real Delphi trial=%d baseline_first=%t normal/fault pair baseline=%.1f ns instrumented=%.1f ns ratio=%.3f; draining excluded", i, trial.BaselineFirst, float64(trial.BaselineTicks)*scale, float64(trial.InstrumentedTicks)*scale, float64(trial.InstrumentedTicks)/float64(trial.BaselineTicks))
+		}
+	} else if report.Cost != nil {
+		t.Fatal("unexpected cost measurements in ordinary reference case")
+	}
 	if output := os.Getenv("AP_REFERENCE_DELPHI_EXCEPTION_REPORT"); output != "" {
 		if typed {
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-typed.json")
 		} else if nested {
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-nested.json")
+		}
+		if cost {
+			output = filepath.Join(filepath.Dir(output), "reference-delphi-cost.json")
 		}
 		if inherited {
 			kind := "catch"
@@ -340,6 +388,9 @@ func referenceDelphiExceptionCase(t *testing.T, typed, nested, inherited bool) {
 				kind = "nested"
 			}
 			name = "reference-delphi-chain-" + kind + "-metrics.ndjson"
+		}
+		if cost {
+			name = "reference-delphi-cost-metrics.ndjson"
 		}
 		if err := os.WriteFile(filepath.Join(filepath.Dir(output), name), metrics.Bytes(), 0600); err != nil {
 			t.Fatal(err)
