@@ -1,6 +1,6 @@
 # Retomada do AntiPessimizerV2
 
-Atualizado em 27/11/2026. Retomar o repositório existente e consultar o remoto;
+Atualizado em 01/12/2026. Retomar o repositório existente e consultar o remoto;
 não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Objetivo e instruções permanentes
@@ -162,3 +162,26 @@ checks numa chamada concluída e solicitar merge em outra com expected_head_sha;
 a revisão automática já usou estado antigo numa chamada agregadora. Conferir
 pós-merge. O CLI não baixou um artefato por redirect 403; o conector conseguiu.
 Manter atualizações concisas ao usuário durante trabalho prolongado.
+
+## Bloco de endereços estáticos e ASLR após #117
+
+Main #117: `2f6cf9a62b11fc7a78ec1b0507eab1ade5450b15`, árvore
+`568b0b862a6ee64e1f453f68378e6b16cc60dc12`, igual ao head aprovado
+`d4db72d23b9ee3bd38c9a2dd5de700c6575fb9e1`. CI Go pós-merge 46045630902 e
+owner 46045630658 aprovadas. Não reaplicar a redução de CI duplicada.
+PR #61 foi atualizado para `e61ea30dd14246b1c5e76cf8109a25ce61b7ac21`; cinco
+checks públicos aprovados (Go 46045708243). A execução licenciada 46045701608
+foi reconsultada em 01/12: cancelada, sem passos executados. Não é certificação.
+Consultar o head remoto e sincronizar a aceitação após novas implementações.
+
+Worktree `/workspace/work/AntiPessimizerV2-static-address-tails`, branch
+`feat/relocated-static-tail-addresses`, implementa um único bloco: índice PE de
+relocações e aplicação de DIR64 somente em literais MOV de 64 bits conferidos;
+tail estática por registradores voláteis, cargas LEA/MOV e CMOV com ambos os
+destinos selecionados, mais epílogos de um destino. Source corresponde ao que
+o loader carregou; snapshot continua imutável. Mantém APHOOKA para conclusão
+física da cadeia, sem criar novos callbacks ou trocar o slot original de retorno.
+Sete formas nativas adicionais, getter absoluto e oráculo de unwind acompanham
+os testes portáveis de metadados/ASLR/concorrência. Exigir comparação Windows e
+checks do SHA exato antes do merge. O corpus estático original continuou em
+8.656 planos comuns, 113 tiny e 523 scopes; isso não mede paridade de execução.

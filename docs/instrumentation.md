@@ -1141,3 +1141,35 @@ nativa necessária; o incremento habilita o mesmo formato no planejador Go.
 
 O modo 34 confere o mesmo encaminhamento com gap e apenas CFI herdada,
 sem saves locais; o handler exige também PC, runtime entry e HandlerData originais.
+
+## Literais DIR64 e destinos estáticos de tail calls
+
+O planejador prepara um índice de relocações PE, limitado por uma diretoria de
+8 MiB e pelos limites da imagem, uma vez por snapshot. Um literal de instrução
+só é rebaseado quando corresponde exatamente ao operando completo de
+`MOV r64, imm64` para um GPR volátil, com uma única relocação DIR64 e um ponteiro
+que pertence à imagem. O valor usado pelo clone e pela conferência de Source
+é a base carregada mais o RVA, inclusive quando a base é menor que a preferida.
+A imagem preparada e os bytes no disco permanecem imutáveis entre planos/threads.
+
+Relocações parciais, sobrepostas, duplicadas, no opcode ou em outros campos
+não comprovados são recusadas. Entradas opacas fora do procedimento não são
+interpretadas como autorização para reescrever suas instruções. As tabelas
+internas já conferidas conservam seu caminho próprio de relocação.
+
+Tail calls podem usar destinos estáticos em RAX/RCX/RDX/R8/R9/R10/R11 por LEA
+relativo a RIP ou MOV com literal. Um par de cargas e CMOV pode escolher entre
+dois destinos em métodos sem frame. Ambos precisam estar selecionados, e nenhum
+branch pode entrar no meio dessa sequência. Com frame, um único destino deve
+ser carregado antes do epílogo completamente conferido; o salto copiado vira
+E9 sem alterar o registrador escolhido, os argumentos ou o retorno original.
+Não aceita destinos arbitrários calculados em execução ou lidos de objetos.
+O contrato de conclusão de frames físicos já existente em APHOOKA é preservado.
+
+A comparação Windows usa sete formas adicionais de endereço, seis argumentos,
+retornos normais, exceção real e contabilidade/tempos da cadeia. Inclui R9 como
+argumento intencionalmente definido para o endereço do destino, getter de
+ponteiro absoluto e tail com restauração de pilha. O oráculo RtlVirtualUnwind
+confere também as fases do epílogo com LEA RAX e MOV absoluto. Testes portáveis
+conferem bases acima/abaixo da preferida, metadados inválidos, seleção incompleta,
+branches que pulam cargas e planos concorrentes sobre o mesmo snapshot.

@@ -75,7 +75,7 @@ func verifiedTailEpilogues(code, info []byte) map[int]int {
 		if d.inst.Op != x86asm.JMP {
 			continue
 		}
-		if _, direct := d.inst.Args[0].(x86asm.Rel); !direct && d.inst.Args[0] != x86asm.R11 {
+		if _, direct := d.inst.Args[0].(x86asm.Rel); !direct && !verifiedRegisterTail(code[d.at:], d.inst) {
 			continue
 		}
 		begin := i - len(pops)

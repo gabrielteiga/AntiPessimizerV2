@@ -27,28 +27,38 @@ func TestNativeProducerConditionalDirectTailMeasuresBothDestinations(t *testing.
 func TestNativeProducerFramedIndirectTailPreservesUnwind(t *testing.T) {
 	testTailCalls(t, "APTailStart", "APTailFramedIndirect")
 }
+func TestNativeProducerStaticTailAddressForms(t *testing.T) {
+	for _, name := range []string{"APTailR9Start", "APTailR10Start", "APTailRAXStart", "APTailRegisterChoice", "APTailLiteralStart", "APTailLiteralChoice"} {
+		t.Run(name, func(t *testing.T) { testTailCalls(t, name, "") })
+	}
+	t.Run("framed absolute address", func(t *testing.T) { testTailCalls(t, "APTailStart", "APTailFramedLiteral") })
+}
 func testTailCalls(t *testing.T, start, framedStart string) {
 	t.Helper()
 	names := map[string]uint32{start: 1, "APTailMiddle": 2, "APTailWork": 3, "APTailRecursive": 4, "APTailRecursiveStep": 5, "APTailCatch": 6}
 	framed := framedStart != ""
+	literal := start == "APTailLiteralStart" || start == "APTailLiteralChoice" || framedStart == "APTailFramedLiteral"
+	if literal {
+		names["APTailAbsoluteAddress"] = 10
+	}
 	if framed {
 		names[framedStart] = 7
 		names["APTailFramedRBP"] = 8
 	}
-	conditional := start == "APTailConditionalStart" || start == "APTailConditionalDirect"
+	conditional := start == "APTailConditionalStart" || start == "APTailConditionalDirect" || start == "APTailRegisterChoice" || start == "APTailLiteralChoice"
 	if conditional {
 		names["APTailAlternative"] = 9
 	}
 	o := selectedFixture(t, "APTailTarget.exe", names)
 	o.Args = []string{"--threads", "3", "--iterations", "10"}
-	if start == "APTailIndirectStart" {
-		o.Args = append(o.Args, "--indirect", "1")
-	} else if start == "APTailConditionalDirect" {
-		o.Args = append(o.Args, "--indirect", "4")
-	} else if conditional {
-		o.Args = append(o.Args, "--indirect", "2")
-	} else if framedStart == "APTailFramedIndirect" {
-		o.Args = append(o.Args, "--indirect", "3")
+	mode := map[string]string{"APTailIndirectStart": "1", "APTailConditionalStart": "2", "APTailConditionalDirect": "4", "APTailR9Start": "11", "APTailR10Start": "5", "APTailRAXStart": "6", "APTailRegisterChoice": "7", "APTailLiteralStart": "8", "APTailLiteralChoice": "9"}[start]
+	if framedStart == "APTailFramedIndirect" {
+		mode = "3"
+	} else if framedStart == "APTailFramedLiteral" {
+		mode = "10"
+	}
+	if mode != "" {
+		o.Args = append(o.Args, "--indirect", mode)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -79,6 +89,9 @@ func testTailCalls(t *testing.T, start, framedStart string) {
 	}
 	for _, r := range threads {
 		counts := map[uint32]uint64{1: 11, 2: 11, 3: 11, 4: 6, 5: 5, 6: 1}
+		if literal {
+			counts[10] = 10
+		}
 		if framed {
 			counts[7] = 11
 			counts[8] = 11
