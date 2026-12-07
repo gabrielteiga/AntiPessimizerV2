@@ -37,186 +37,130 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 - Distinguir análise estática, execução de fixtures e certificação de compilador.
   Sampling não mede calls. Não apresentar contagens estáticas como paridade.
 
-## Main e retomada atual
+## Main e trabalho pendente
 
-Main integrada até **#124**, `03ddab99debf0dee6d9df9b80b3fbef8a6eaf753`,
-árvore `24adcdffc55b599c2c65b8b08147a72d862823d2`, igual ao head aprovado
-`e636ba7a541a124eb3b3172d118dffc040408671`. Checks do head e pós-merge Go
-46655576175 / owner 46655576451 aprovados. #123 pós-merge também aprovado.
-Não reaplicar entregas. Objetivo contínuo ativo; validação manual só ao final.
+Main: **#125**, `08505e1825bca18c6ee5b2113ee1978725ff73e3`, árvore
+`4b4dbf3cfd735ade1c7c170d896fc35d18582739`, igual ao head aprovado
+`aeacf52f61b1ee710cc878388e888f60b5b9605a`. Cinco checks do head aprovados.
+Pós-merge Go **47900364854** teve startup_failure antes de jobs e foi repetido;
+owner **47900207830** aguardava execução. Reconsultar; não anunciar sucesso.
+#124 pós-merge Go 46655576175 / owner 46655576451 e #123 pós-merge
+Go 46652577834 / owner 46652578373 aprovados. Não reaplicar entregas.
 
-| PR | Entrega | Pós-merge Go aprovado |
-|---|---|---|
-| #117 | CI sem push de branch duplicado, checkout/base exatos, ProducerSuiteAlreadyPassed | 46045630902 |
-| #118 | DIR64 em literais, tails estáticas voláteis LEA/MOV/CMOV e epílogos | 46637728326 |
-| #119 | Coleta de outputs Delphi e downloads com requisições novas/pins obrigatórios | 46639557927 |
-| #120 | MOV moffs64 e literais preservados; getter/oráculo de 40 estados de unwind | 46640821013 |
-| #121 | Scopes Delphi em cadeias herdadas contíguas, incluindo matcher tipado | 46648281452 |
-| #122 | Custo pareado no construtor Delphi real, aquecimento, ordem alternada e QPC bruto | 46650337842 |
+**#126 aberto**, branch `test/generated-native-leaf-comparison`, worktree
+`/workspace/work/AntiPessimizerV2-native-differential`. Incorpora main #125.
+Último head publicado antes desta atualização documental:
+`6a5fce31a0964066568d78421c46cfcde7d0c070`; consultar head atual no remoto.
 
-#121 merge `e3c243122dedb4c1ddba0dcfa54344df13cc13b1`, árvore
-`137cfdc4d3c55c4e2aac9e582ce870e3ef774ecd`, igual ao head
-`6ec95f66e348d46af08fa61dcbf3d9b4cb4012d2`. Catch/reraise, Exception/EReadError
-na worker e quatro frames reentrantes passaram no Windows em três fragmentos
-herdados. A derivação muda apenas metadados e usa padding zero de .pdata.
-Seções executáveis ficam byte-idênticas; os relatórios têm hash derivado e
-`compiler_emitted_metadata=false`. Não sobrescrever evidência da DLL original.
+- Corrige intervalos RIP e absolutos sem base/índice: largura inteira de
+  loads/stores, interseção parcial com origem/clone/trampoline e limite do espaço
+  de usuário. Moffs64 é conferido depois de DIR64/ASLR. LEA/NOP mantêm política
+  pontual; LEA RIP da própria entrada é permitido no full-function. Acesso
+  absoluto nulo mantém sua falha original. GS/FS segue regra thread-relative.
+- BT/BTS/BTR/BTC RIP com índice em registrador acessam bit strings, não apenas
+  um word. Recusados até provar limites. Regressões reproduziram 34 aceitações
+  sobrepostas e oito bit strings antes da correção RIP; novos casos cobrem
+  operandos absolutos, adjacência, limite de usuário e imutabilidade da origem.
+- Cinco rotinas da DLL fixada perderam aceitação sem prova: RVAs 78b0, 38f70,
+  3db00, 14fe60, 172010. Na branch: **8651/8777**, 113 tiny selecionados,
+  523 scopes Delphi. Main ainda tem 8656 até integrar #126. Os cinco casos
+  estão fixados explicitamente no teste estático. Não aumentar cobertura
+  retirando a validação; isso não afirma defeito no código Delphi original.
+- 64 programas determinísticos inteiros/SSE2 × 64 vetores comparam corpo
+  original e clone com modelo Go independente: seis argumentos, dois na pilha,
+  carry, rotações, branches, constantes RIP e arredondamento binary64. Callback
+  de stress clobbera GPR/XMM voláteis e altera MXCSR deliberadamente. Execução
+  real depende de Windows CI; não é código emitido por Delphi.
+- Race x64 com corpus fixado, vet/cross-build Windows aprovados após extensão
+  absoluta. FuzzNativeFunctionPlan (528073 execs) e FuzzPreparedImagePlan
+  (128 execs), 45 s cada, encerraram PASS antes da extensão absoluta.
+- Heads anteriores de #126: Go 47900755254 e owner 47900749105/47900843117/
+  47901073006 tiveram startup_failure sem jobs. Página de Actions informou
+  erro interno inesperado; rerun Go respondeu 403 cannot be retried. Não houve
+  falha de teste executado nem motivo para alterar YAML/gates. Conferir novo
+  SHA; integrar somente com todos os checks, comparar árvore e conferir main.
 
-## Bloco de endurance da referência após #122
+## Endurance e posse da exceção
 
-Worktree `AntiPessimizerV2-delphi-reference-endurance`, branch
-`test/real-delphi-reference-endurance`. Implementa smoke de seis segundos por
-modo e workflow manual `Original Delphi endurance`, padrão 3600 segundos por
-modo, máximo 7200. Não requer compilador, usa a DLL Delphi fixada. Exigir os
-checks exatos/CI pós-merge antes de integrar e lançar o longo na main aprovada.
-Consultar o run real; não apresentar um job em execução como evidência concluída.
+Run **46656529504**, main #124, encerrou aprovado: uma hora por modo,
+108010 calls / 54005 returns / 54005 unwinds, incluindo aquecimento, handles
+98->98 e zero perdas/frames incompletos. Entretanto private bytes cresceram
+**131223552** no baseline e **90615808** no instrumentado. NÃO anunciar memória
+limitada. Resumo/hash em [análise](phase0/reference-delphi-endurance.md) e JSON
+em phase0/data; artefatos locais em
+`/workspace/work/evidence/reference-endurance-46656529504`.
 
-Thread fixada em uma CPU. Cada segundo faz 15 pares normal/falha, drena o ring
-e aguarda o deadline; 30 calls/s é ritmo da carga, não capacidade máxima.
-Aquece a cópia com cinco pares; total instrumentado `10 + 30 * segundos`, metade
-retornos e metade unwinds. Zero perdas/frames abertos/abandonados. Observações
-por segundo: QPC, calls, ticks do trabalho, private/working set, handles e CPU
-user/kernel 100 ns. Handles não podem crescer ao final. Adaptador/rings/host e
-arrays de observação já residem no baseline; consumidor Go roda depois.
-Relatórios `reference-delphi-endurance.json` / `...-metrics.ndjson` separados.
-O workflow guarda também as comparações de retorno/exceção/custo já existentes.
+O construtor com falha é capturado em C, sem release explícito pelo RTL Delphi.
+Isso pode contaminar a duração de vida das exceções; não prova vazamento causado
+pelo profiler. Não chamar destructors/DoneExcept em RVA adivinhado. #125 preserva
+esse diagnóstico e adiciona worker real RVA191700, cuja EReadError é capturada
+por Exception dentro do Delphi, com artefatos e identidade separados.
 
-## Progresso e gates materiais
+Novo longo **47900258308**, SHA main #125, solicitado com
+`seconds_per_mode=3600`, `workload=typed-worker`: aguardava execução. Não cancelar
+por ser longo nem declarar resultado antes de ler artefatos. Worker instrumentada:
+calls=returns=`10+30*N`, unwind/caught C zero; VEH observa `9+30*N` EReadError
+nos dois modos/aquecimentos. Smoke comum executa ambos os workloads, 6 s/modo.
+30 calls/s é ritmo imposto; amostras CPU/memória/handles são por segundo.
+Adaptador/rings/host já residentes no baseline; consumidor Go roda depois.
 
-30/34 blocos, cerca de 88% com peso igual. Não é percentual de paridade, esforço
-ou cobertura. Novos casos ampliam blocos sem fechar seus critérios. Restam:
-handlers/layouts necessários além dos conferidos, outras formas de código e
-metadados, EXE/TDS próprios efetivamente compilados em Delphi 10.4 e medições
-nesse compilador/carga. Não substituir o #61 por C/FPC, metadados derivados ou
-rotinas de outra versão. Attach arbitrário e DLL/BPL ficam fora do launcher EXE.
+#122 mede cinco rodadas pareadas de 20 pares normal/falha, aquecimento e ordem
+alternada, QPC/afinidade brutos e dreno fora do intervalo: 210 calls, 105 returns,
+105 unwinds. Isso mede o bridge restrito, não overhead completo do EXE 10.4.
+#121 exige catch/reraise e matcher tipado em cadeias herdadas contíguas de três
+fragmentos derivados, com bytes executáveis intactos. Não são emissão de compiler.
+#113 cobre quatro frames reentrantes do construtor: 800 calls/400 unwinds;
+reentrada conduzida por C, não recursão Pascal certificada.
 
-Corpus original: 8.656 planos comuns, 113 tiny selecionados e 523 métodos com
-scopes Delphi, entre 8.777 runtime functions. Uma revisão scratch atual viu
-três helpers do próprio profiler que alteram RSP/retorno, restauração não local
-em eaf0, thunk em eb60, Move com AVX em 98c0, handler central em d7a0 e extensão
-com dados de 24.722 bytes em 1f200. Não liberar instruções nem alterar limites
-sem prova de ABI/unwind. Os números não são paridade de execução.
+## PR #61: aceitação licenciada, ainda draft
 
-Já há unwind v1, cleanup UHANDLER-only, scopes CRT/Delphi conferidos e saves
-locais GPR/XMM/FAR. APHOOKK cobre gaps inacessíveis NOP/INT3 até 16 bytes com
-CRT/cleanup. Scopes Delphi aceitam cadeias contíguas sem ações locais;
-gaps/saves locais Delphi continuam recusados. MOV DIR64 só operandos completos,
-ponteiros para a imagem; moffs64 só 48 A1/A3. Sem RSP/prefixos estreitos ou
-segmentados. Tails indiretas continuam estáticas, selecionadas e voláteis.
+Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`, head
+**7f11149473e13e6524315707b947fcba2d439131**, sincronizado com main #125.
+Descrição do PR atualizada. O head anterior 54c9d45 tinha cinco checks públicos
+aprovados (Go 46655822124); run licenciado **46655805394** foi cancelado em
+02/12 sem runner/steps. Nenhuma execução licenciada estava ativa antes do push.
+Consultar novos runs/checks. Sincronizar novamente se #126 for integrado.
 
-#113 já exige reentrada do construtor na busca de exceção: quatro frames,
-800 entradas/400 retornos/400 unwinds e soma dos ticks externos. C drena a cada
-32 pares para respeitar AP_CAPACITY=1024. Não aumentar buffers nem ocultar perda.
-#122 compara cinco rodadas de 20 pares normal/falha por modo, ordem alternada,
-aquecimento e dreno fora de QPC: 210 calls/105 returns/105 unwinds. Ticks brutos,
-frequência e afinidade em `reference-delphi-cost.json`, métricas em arquivo
-separado. Esse custo restrito não é o overhead completo da aplicação.
+Exige `[self-hosted, windows, x64, delphi-10-4]`, RAD Studio/dcc64 34.0,
+MSBuild e MinGW. Ambiente Cloud sem conexão/segredo desse runner. Inventário
+403 não prova que nenhum runner exista. Não mudar labels, usar FPC ou fixtures
+como substituto, nem integrar draft sem aceitação licenciada do SHA exato.
 
-## PR #61 — aceitação licenciada, ainda draft
+Workflow verifica SHA, limpa bin/dcu/logs e compila Symbols/NoSymbols. Confere
+TD32/linhas sob ASLR, unknown/no_symbol com RVA real sem símbolos (carrier vazio
+permitido, símbolos inventados não), contagens por thread, quatro frames Pascal,
+finalizadores, typed/nested/reraise e 3600 s por modo no push. Sempre coleta
+18 outputs EXE/TDS/MAP/logs allowlisted com hashes/missing/limites; salva
+catálogo/resolver/stderr antes das assertions. Não coleta licença/instalação.
 
-Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`.
-Último head consultado e6668935025502ae196585578fd4126def940884, incorporando
-main #120; cinco checks públicos aprovados, Go 46641282398. Run licenciado
-46641274419 aguardava runner, sem passos. Reconsultar remoto e sincronizar com
-a main final antes de publicar/considerar merge. Concurrency cancela heads
-anteriores; evitar cancelar uma execução licenciada real sem antes conferir.
+## Progresso, limites e ambiente
 
-Labels: self-hosted, windows, x64, delphi-10-4. Exige RAD Studio/dcc64 34.0,
-MSBuild e MinGW. O ambiente não tem segredo/conexão do runner; inventário de
-runners respondeu 403 anterior (isso não prova ausência). Não remover labels,
-pular job ou certificar uma versão sem execução. Quando houver resultado,
-baixar artefatos e corrigir layouts reais, repetir o SHA e só integrar verde.
+30/34 blocos, cerca de 88% com peso igual; não é percentual de paridade, esforço
+ou execução. Restam handlers/layouts necessários além dos conferidos, outras
+formas de código/metadados, EXE/TDS efetivamente compilados em 10.4 e medições
+nesse compilador/carga. Attach arbitrário e DLL/BPL ficam fora do launcher EXE.
+Não declarar encerramento desses gates com ensaios da DLL de outra versão.
 
-O ensaio compila Symbols/NoSymbols, confere versão, ASLR, RVAs/arquivo/linha e
-quatro workers. NoSymbols mantém unknown/no_symbol no módulo/RVA real, sem
-procedimento/linha inventados; carrier vazio é permitido. Exceções próprias:
-quatro frames/finalizadores, catch tipado, dois excepts e reraise. Push executa
-3600 segundos baseline e instrumentado. Manual endurance_seconds=0 é apenas
-triagem curta. SHA do checkout verificado; bin/dcu/logs/output antigos limpos.
+Unwind v1, cleanup UHANDLER-only, scopes CRT/Delphi conferidos e saves locais
+GPR/XMM/FAR já existem. APHOOKK cobre gaps inacessíveis NOP/INT3 até 16 bytes
+com CRT/cleanup. Delphi só cadeias contíguas sem saves locais; gaps/saves Delphi
+continuam recusados. MOV DIR64 só operandos completos e ponteiros para a imagem;
+moffs64 só 48 A1/A3. Tails indiretas são estáticas, selecionadas e voláteis.
+Ainda recusados: helpers originais que alteram RSP/retorno, restauração não local
+eaf0, thunk eb60, Move AVX98c0, handler central d7a0 e extensão com dados24722
+bytes em 1f200. Não ampliar limites/instruções sem prova ABI/unwind.
 
-Manifesto inicial, catálogos/resoluções JSON e stderr persistem antes de validar.
-Coletor com always() guarda só 18 outputs próprios EXE/TDS/MAP/logs, com hashes,
-ausências e limites. Não coleta instalação/licença do Delphi. Teste do coletor
-usa arquivos sintéticos, não compiler proof. Downloader preserva tamanho/hash
-ZIP e hash DLL; requisição nova por retry, parciais apagadas, conteúdo divergente
-falha. #119 corrigiu erro real do retry automático de Invoke-WebRequest.
-
-## Ambiente, autoria e worktrees preservadas
-
-Git comum `/workspace/work/AntiPessimizerV2/.git`. Worktree `AntiPessimizerV2` é
-main e pode precisar de fetch/fast-forward. Mais recentes:
-`...-delphi-chain` (#121), `...-delphi-reference-cost` (#122),
-`...-delphi-reference-endurance` (este bloco), `...-delphi104` (#61),
-`...-absolute-memory` (#120), `...-delphi-evidence` (#119) e
-`...-static-address-tails` (#118). Todas as anteriores devem ser preservadas.
-
-```sh
-export PATH=/workspace/work/toolchains/go/bin:$PATH
-export GOCACHE=/workspace/work/cache GOPATH=/workspace/work/gopath
-```
-
-Go 1.27.4; `/usr/bin/go` é stub. MinGW:
-`/workspace/work/toolchains/mingw/root/usr/bin/x86_64-w64-mingw32-gcc-posix`.
-PowerShell `/workspace/work/toolchains/powershell/pwsh`; no Linux definir
-XDG_DATA_HOME=/workspace/work/data, XDG_CACHE_HOME=/workspace/work/cache e
-XDG_CONFIG_HOME=/workspace/work/config. Não alterar HOME (somente leitura).
-Agrupar trabalho e testes; checks exatos/Windows e pós-merge seguem obrigatórios.
-
-DLL `/workspace/work/reference/AntiPessimizerDLL.dll`, SHA256
+Go 1.27.4: `/workspace/work/toolchains/go/bin`, GOCACHE=/workspace/work/cache,
+GOPATH=/workspace/work/gopath. MinGW em `/workspace/work/toolchains/mingw/root/usr/bin`;
+PowerShell em `/workspace/work/toolchains/powershell/pwsh`. Não alterar HOME.
+DLL fixada `/workspace/work/reference/AntiPessimizerDLL.dll`, SHA
 `1c1bf9288a3bfd05303f2b9a86d29693c0a449e716f575a25a59059f1c0d02b5`.
 Fonte `/workspace/work/reference-source`, revisão
-`ab67a710f152a25deef7593b8b18e59fa7827979`. Não versionar binários/scratch.
-`reference-current-review` aponta para #120; `reference-scan` pode usar código
-obsoleto/alocação sobreposta. Teste oficial da main é a evidência corrente.
+`ab67a710f152a25deef7593b8b18e59fa7827979`. Preservar todos os worktrees.
+`AntiPessimizerV2-rip-ranges` guarda a etapa anterior do fix; não reaplicar seu
+commit 06cab97, já cherry-picked em #126. Binários e scratch não são versionados.
 
 Conector/CLI GitHub autenticados como proprietário. Publicar checks numa chamada
-concluída e fazer merge em outra com expected_head_sha. Conferir árvore/pós-merge.
-Download de artefato pelo CLI teve redirect 403; conector funcionou. Não usar
-download_file para File Service IDs. Manter Gabriel Teiga como autor/committer,
-user.useConfigOnly=true e hooks ativos; verificar SHA/trailers antes do push.
-
-## Gate de decoder após #123
-
-#123 integrado em `5fc6d23af8894e32dcfd45d63e76b05921e2ddc0`, árvore
-`ca88704f8b7548d30b8fd2d498cdc168664b14ab`, igual ao head aprovado
-`93822cb4c0b8fd03c279078b6bfc197ac95f1de3`. Os cinco checks passaram, incluindo
-smoke real de endurance seis segundos por modo. Pós-merge Go 46652577834 e
-owner 46652578373: conferir. O longo ainda precisa de dispatch/resultado real.
-
-Worktree `AntiPessimizerV2-vector-decode-guard`, branch
-`fix/reject-unverified-vector-decoding`: x86asm retornava VEX VMOVUPS como ADC
-escalar, permitindo loads/stores nos quatro planejadores. Teste reproduziu
-12 aceitações indevidas antes da correção. `decodeX64` centraliza todos os
-walkers de produção e recusa VEX/EVEX/XOP antes de usar operandos/tamanhos
-escalares; preserva SSE, POP legado e bytes vetoriais em imediatos. Não existe
-suporte AVX. Erros do decoder continuam ErrUnsupported. Testes/race/referência,
-vet e cross-build passaram; corpus aceito manteve as contagens anteriores.
-Exigir CI do SHA exato e pós-merge. Depois lançar Original Delphi endurance na
-main aprovada (3600 segundos por modo), guardar run/SHA e acompanhar sem declarar
-conclusão antecipada. Sincronizar #61 com main final em um push consolidado.
-
-
-## Endurance encerrada e nova comparação de posse da exceção
-
-Run 46656529504, SHA da main #124, terminou aprovado: uma hora por modo,
-108.010 calls/54.005 returns/54.005 unwinds incluindo aquecimento, sem frames
-pendentes ou incompletude, handles 98->98. Porém private bytes cresceram
-131.223.552 no baseline e 90.615.808 no instrumentado. NÃO anunciar estabilidade
-de memória. Artefatos analisados em `/workspace/work/evidence/reference-endurance-46656529504`;
-resumo com hash/dados em `docs/phase0/reference-delphi-endurance.md` e data JSON.
-O catch desse construtor é externo C e não libera explicitamente pelo RTL.
-
-Worktree `AntiPessimizerV2-delphi-typed-endurance`, branch
-`test/delphi-owned-exception-endurance`: acrescenta o longo da worker real
-191700, cuja EReadError é capturada por Exception dentro do próprio Delphi.
-Mantém construtor como diagnóstico e testa ambos no smoke (6 s/modo).
-Workflow default typed-worker; artefatos separados e campo workload conferido.
-Worker: calls/returns `10+30*N`, unwind zero; VEH `9+30*N` exceções tipadas nos
-pares de ambos modos e aquecimentos. Não inferir correção de memória antes de
-ler o novo longo. Preservar o dado anterior, sem budgets para forçar aprovação.
-
-#61 head 54c9d45bf0ccb9129bccbcebaf3b10b1891d7d55 tem cinco checks públicos
-aprovados; run licenciado 46655805394 foi cancelado sem runner/steps após fila.
-Reconsultar/sincronizar só após main final. Não integrar draft sem aceitação.
-Fuzzings da sessão anterior não tiveram resultado final recuperado nesta
-retomada; não anunciá-los como aprovados sem uma execução verificável.
+concluída e fazer merge em outra com expected_head_sha. Download de artefato pelo
+CLI pode redirecionar com 403; conector funcionou. Não usar download_file para
+File Service IDs. Objetivo contínuo ativo; CI longa normal é espera esperada.
