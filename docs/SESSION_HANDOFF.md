@@ -1,6 +1,6 @@
 # Retomada do AntiPessimizerV2
 
-Atualizado em 01/12/2026. Retomar o repositório existente e consultar o remoto;
+Atualizado em 07/12/2026. Retomar o repositório existente e consultar o remoto;
 não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Objetivo e instruções permanentes
@@ -39,10 +39,11 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main e retomada atual
 
-Main integrada até **#122**, `63a06b6ca0622a0c63c7370730c0413916bc9341`.
-Árvore `0af8543d626c528a8992d5a33b3d970f8682dd49`, igual ao head aprovado
-`1637c96502a7d2ce5dfad55f9b82e11645103402`. Cinco checks do head e pós-merge
-Go **46650337842** / owner **46650337682** aprovados. Não reaplicar entregas.
+Main integrada até **#124**, `03ddab99debf0dee6d9df9b80b3fbef8a6eaf753`,
+árvore `24adcdffc55b599c2c65b8b08147a72d862823d2`, igual ao head aprovado
+`e636ba7a541a124eb3b3172d118dffc040408671`. Checks do head e pós-merge Go
+46655576175 / owner 46655576451 aprovados. #123 pós-merge também aprovado.
+Não reaplicar entregas. Objetivo contínuo ativo; validação manual só ao final.
 
 | PR | Entrega | Pós-merge Go aprovado |
 |---|---|---|
@@ -193,3 +194,29 @@ vet e cross-build passaram; corpus aceito manteve as contagens anteriores.
 Exigir CI do SHA exato e pós-merge. Depois lançar Original Delphi endurance na
 main aprovada (3600 segundos por modo), guardar run/SHA e acompanhar sem declarar
 conclusão antecipada. Sincronizar #61 com main final em um push consolidado.
+
+
+## Endurance encerrada e nova comparação de posse da exceção
+
+Run 46656529504, SHA da main #124, terminou aprovado: uma hora por modo,
+108.010 calls/54.005 returns/54.005 unwinds incluindo aquecimento, sem frames
+pendentes ou incompletude, handles 98->98. Porém private bytes cresceram
+131.223.552 no baseline e 90.615.808 no instrumentado. NÃO anunciar estabilidade
+de memória. Artefatos analisados em `/workspace/work/evidence/reference-endurance-46656529504`;
+resumo com hash/dados em `docs/phase0/reference-delphi-endurance.md` e data JSON.
+O catch desse construtor é externo C e não libera explicitamente pelo RTL.
+
+Worktree `AntiPessimizerV2-delphi-typed-endurance`, branch
+`test/delphi-owned-exception-endurance`: acrescenta o longo da worker real
+191700, cuja EReadError é capturada por Exception dentro do próprio Delphi.
+Mantém construtor como diagnóstico e testa ambos no smoke (6 s/modo).
+Workflow default typed-worker; artefatos separados e campo workload conferido.
+Worker: calls/returns `10+30*N`, unwind zero; VEH `9+30*N` exceções tipadas nos
+pares de ambos modos e aquecimentos. Não inferir correção de memória antes de
+ler o novo longo. Preservar o dado anterior, sem budgets para forçar aprovação.
+
+#61 head 54c9d45bf0ccb9129bccbcebaf3b10b1891d7d55 tem cinco checks públicos
+aprovados; run licenciado 46655805394 foi cancelado sem runner/steps após fila.
+Reconsultar/sincronizar só após main final. Não integrar draft sem aceitação.
+Fuzzings da sessão anterior não tiveram resultado final recuperado nesta
+retomada; não anunciá-los como aprovados sem uma execução verificável.

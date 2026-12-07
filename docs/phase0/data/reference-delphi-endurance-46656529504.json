@@ -1,0 +1,45 @@
+{
+  "run_url": "https://github.com/gabrielteiga/AntiPessimizerV2/actions/runs/46656529504",
+  "head_sha": "03ddab99debf0dee6d9df9b80b3fbef8a6eaf753",
+  "artifact_id": 15504562406,
+  "report_sha256": "42069b40e17a4049bc790c89a7d448a96902781b9dc6c95a43604882ae557c1d",
+  "image_sha256": "1c1bf9288a3bfd05303f2b9a86d29693c0a449e716f575a25a59059f1c0d02b5",
+  "procedure_rva": 43312,
+  "seconds_per_mode": 3600,
+  "clock_hz": 10000000,
+  "modes": [
+    {
+      "instrumented": false,
+      "observations": 3601,
+      "calls": 108000,
+      "elapsed_seconds": 3600.0091683,
+      "work_ticks": 14289891,
+      "initial_private_bytes": 510816256,
+      "final_private_bytes": 642039808,
+      "private_growth_bytes": 131223552,
+      "initial_handles": 98,
+      "final_handles": 98,
+      "cpu_seconds": 0.953125
+    },
+    {
+      "instrumented": true,
+      "observations": 3601,
+      "calls": 108000,
+      "elapsed_seconds": 3600.0022529,
+      "work_ticks": 10242228,
+      "initial_private_bytes": 642039808,
+      "final_private_bytes": 732655616,
+      "private_growth_bytes": 90615808,
+      "initial_handles": 98,
+      "final_handles": 98,
+      "cpu_seconds": 3.0
+    }
+  ],
+  "calls_including_warmup": 108010,
+  "returns": 54005,
+  "unwinds": 54005,
+  "incomplete": false,
+  "open_calls": 0,
+  "abandoned_calls": 0,
+  "interpretation": "Correct calls and stable handles; private memory growth also occurs in baseline. Not accepted as proof of bounded memory or Delphi 10.4 certification."
+}

@@ -95,7 +95,11 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    por modo sobre a mesma rotina real, com CPU/memória/handles por segundo e
    contagem exata; a CI comum executa smoke de seis segundos por modo. A taxa
    de 30 calls/s é imposta pela carga. O resultado longo precisa ser consultado
-   antes de anunciar estabilidade; não certifica o compilador alvo.
+   antes de anunciar estabilidade; não certifica o compilador alvo. O primeiro
+   longo do construtor passou em contagens/handles, mas mostrou crescimento
+   privado também no baseline. A [análise](phase0/reference-delphi-endurance.md)
+   mantém esse limite explícito. A comparação seguinte usa EReadError capturada
+   na própria worker Delphi, mantendo ambos os cenários na CI curta.
 
    O ensaio automatizado de Delphi 10.4 prepara a mesma comparação de custo e
    operação prolongada. A evidência em Delphi depende da execução no runner

@@ -6,10 +6,15 @@ on:
         description: Seconds per baseline/instrumented mode (6..7200)
         type: number
         default: 3600
+      workload:
+        description: Exception ownership scenario
+        type: choice
+        options: [typed-worker, constructor]
+        default: typed-worker
 permissions:
   contents: read
 concurrency:
-  group: original-delphi-endurance-${{ github.ref }}
+  group: original-delphi-endurance-${{ github.ref }}-${{ inputs.workload }}
   cancel-in-progress: false
 jobs:
   reference-delphi-endurance:
@@ -36,7 +41,8 @@ jobs:
         shell: pwsh
         env:
           AP_REFERENCE_SECONDS: ${{ inputs.seconds_per_mode }}
-        run: ./scripts/test-reference-delphi.ps1 -EnduranceSeconds $env:AP_REFERENCE_SECONDS
+          AP_REFERENCE_WORKLOAD: ${{ inputs.workload }}
+        run: ./scripts/test-reference-delphi.ps1 -EnduranceSeconds $env:AP_REFERENCE_SECONDS -EnduranceCase $env:AP_REFERENCE_WORKLOAD
       - uses: actions/upload-artifact@v4
         if: always()
         with:
