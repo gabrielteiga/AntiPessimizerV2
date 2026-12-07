@@ -41,7 +41,11 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 		code = append(code, 0x48, 0x03, 0x44, 0x24, 40, 0x48, 0x33, 0x44, 0x24, 48)
 	}
 	for i, count := 0, 8+random.Intn(17); i < count; i++ {
-		op := differentialOperation{kind: random.Intn(10), immediate: random.Uint32(), constant: random.Uint64()}
+		op := differentialOperation{kind: random.Intn(11), immediate: random.Uint32(), constant: random.Uint64()}
+		if !floating && i == 0 {
+			op.kind = 10
+			op.immediate = op.immediate&0x0fffffff | uint32((seed-0x5eed)/2&15)<<28
+		}
 		if floating {
 			op.kind %= 3
 			values := []float64{0.1, 0.25, 0.75, 1.25, 1.5, 3.1}
@@ -80,6 +84,14 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 				code = append(code, 0x48, 0x89, 0xc1, 0x48, 0x83, 0xe1, 63) // MOV RCX,RAX; AND RCX,63
 				readConstant([]byte{0x48, 0x0f, 0xa3, 0x0d}, op.constant)   // BT [RIP+pool],RCX
 				code = append(code, 0x48, 0x83, 0xd0, 0)                    // ADC RAX,0 consumes the selected bit
+			case 10:
+				code = append(code, 0x48, 0xba)
+				code = binary.LittleEndian.AppendUint64(code, op.constant) // MOV RDX,comparison
+				code = append(code, 0x48, 0x39, 0xd0)                      // CMP RAX,RDX
+				append32([]byte{0x48, 0xc7, 0xc1}, op.immediate)           // MOV RCX,sign-extended replacement; preserves flags
+				code = append(code, 0x48, 0x0f, 0x40|byte(op.immediate>>28), 0xc1)
+			default:
+				panic("unhandled differential integer operation")
 			}
 		}
 		ops = append(ops, op)
@@ -132,6 +144,10 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 				value ^= op.constant
 			case 9:
 				value += (op.constant >> (value & 63)) & 1
+			case 10:
+				if differentialCondition(byte(op.immediate>>28), value, op.constant) {
+					value = immediate
+				}
 			}
 		}
 		return value
@@ -147,4 +163,13 @@ func TestGeneratedDifferentialProgramsHaveCheckedLeafPlans(t *testing.T) {
 			t.Fatal("generated program plan", i, err)
 		}
 	}
+}
+
+// Predicates use Go signed/unsigned comparisons independently of the decoder.
+// Overflow and parity are defined from the subtraction performed by CMP.
+func differentialCondition(condition byte, a, b uint64) bool {
+	result := a - b
+	overflow := (int64(a) < 0) != (int64(b) < 0) && (int64(result) < 0) != (int64(a) < 0)
+	parity := bits.OnesCount8(byte(result))%2 == 0
+	return [16]bool{overflow, !overflow, a < b, a >= b, a == b, a != b, a <= b, a > b, int64(result) < 0, int64(result) >= 0, parity, !parity, int64(a) < int64(b), int64(a) >= int64(b), int64(a) <= int64(b), int64(a) > int64(b)}[condition]
 }

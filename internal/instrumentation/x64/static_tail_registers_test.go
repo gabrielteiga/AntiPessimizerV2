@@ -65,59 +65,61 @@ func TestSelectedAbsoluteTailsVerifyAllVolatileRegistersAndRestoration(t *testin
 }
 
 func TestStaticRegisterPairKeepsBothConditionalDestinations(t *testing.T) {
-	for _, pair := range [][2]byte{{0, 10}, {10, 0}, {11, 10}, {9, 8}} {
-		code, first := literalTailCode(pair[0], false)
-		code = code[:10]
-		second := len(code) + 2
-		rex := byte(0x48)
-		if pair[1] >= 8 {
-			rex = 0x49
-		}
-		code = append(code, rex, 0xb8|(pair[1]&7))
-		code = append(code, make([]byte, 8)...)
-		binary.LittleEndian.PutUint64(code[second:], testTableImageBase+0x10a0)
-		rex = 0x48
-		if pair[0] >= 8 {
-			rex |= 4
-		}
-		if pair[1] >= 8 {
-			rex |= 1
-		}
-		code = append(code, rex, 0x0f, 0x45, 0xc0|((pair[0]&7)<<3)|(pair[1]&7))
-		if pair[0] >= 8 {
-			code = append(code, 0x41)
-		}
-		code = append(code, 0xff, 0xe0|(pair[0]&7))
-		image := literalPE(code, first, second)
-		p, err := NewPEImage(image)
-		if err != nil {
-			t.Fatal(err)
-		}
-		plan, err := p.BuildSelectedFunction(peLeafRVA, uint32(len(code)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 0x150300200, 1, []uint32{0x1080, 0x10a0})
-		if err != nil {
-			t.Fatal("conditional literal pair rejected", pair, err)
-		}
-		body := plan.Image[plan.BodyRVA:plan.Functions[1].End]
-		if len(plan.TailTargets) != 2 || !bytes.Equal(body[20:], code[20:]) {
-			t.Fatal("conditional register transfer changed", body)
-		}
-		if _, err := p.BuildSelectedFunction(peLeafRVA, uint32(len(code)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 0x150300200, 1, []uint32{0x1080}); !errors.Is(err, ErrUnsupported) {
-			t.Fatal("missing conditional target accepted", err)
-		}
-		// A branch into the second load, CMOV or JMP must not bypass the proof.
-		jumpStart := len(code) - 2
-		if pair[0] >= 8 {
-			jumpStart--
-		}
-		for _, target := range []int{10, 20, jumpStart} {
-			bypass := append([]byte{0x75, byte(target)}, code...)
-			bad := literalPE(bypass, first+2, second+2)
-			badPE, err := NewPEImage(bad)
+	for condition := byte(0); condition < 16; condition++ {
+		for _, pair := range [][2]byte{{0, 10}, {10, 0}, {11, 10}, {9, 8}} {
+			code, first := literalTailCode(pair[0], false)
+			code = code[:10]
+			second := len(code) + 2
+			rex := byte(0x48)
+			if pair[1] >= 8 {
+				rex = 0x49
+			}
+			code = append(code, rex, 0xb8|(pair[1]&7))
+			code = append(code, make([]byte, 8)...)
+			binary.LittleEndian.PutUint64(code[second:], testTableImageBase+0x10a0)
+			rex = 0x48
+			if pair[0] >= 8 {
+				rex |= 4
+			}
+			if pair[1] >= 8 {
+				rex |= 1
+			}
+			code = append(code, rex, 0x0f, 0x40|condition, 0xc0|((pair[0]&7)<<3)|(pair[1]&7))
+			if pair[0] >= 8 {
+				code = append(code, 0x41)
+			}
+			code = append(code, 0xff, 0xe0|(pair[0]&7))
+			image := literalPE(code, first, second)
+			p, err := NewPEImage(image)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := badPE.BuildSelectedFunction(peLeafRVA, uint32(len(bypass)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 0x150300200, 1, []uint32{0x1080, 0x10a0}); !errors.Is(err, ErrUnsupported) {
-				t.Fatal("bypass accepted", err)
+			plan, err := p.BuildSelectedFunction(peLeafRVA, uint32(len(code)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 0x150300200, 1, []uint32{0x1080, 0x10a0})
+			if err != nil {
+				t.Fatal("conditional literal pair rejected", pair, err)
+			}
+			body := plan.Image[plan.BodyRVA:plan.Functions[1].End]
+			if len(plan.TailTargets) != 2 || !bytes.Equal(body[20:], code[20:]) {
+				t.Fatal("conditional register transfer changed", body)
+			}
+			if _, err := p.BuildSelectedFunction(peLeafRVA, uint32(len(code)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 0x150300200, 1, []uint32{0x1080}); !errors.Is(err, ErrUnsupported) {
+				t.Fatal("missing conditional target accepted", err)
+			}
+			// A branch into the second load, CMOV or JMP must not bypass the proof.
+			jumpStart := len(code) - 2
+			if pair[0] >= 8 {
+				jumpStart--
+			}
+			for _, target := range []int{10, 20, jumpStart} {
+				bypass := append([]byte{0x75, byte(target)}, code...)
+				bad := literalPE(bypass, first+2, second+2)
+				badPE, err := NewPEImage(bad)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := badPE.BuildSelectedFunction(peLeafRVA, uint32(len(bypass)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 0x150300200, 1, []uint32{0x1080, 0x10a0}); !errors.Is(err, ErrUnsupported) {
+					t.Fatal("bypass accepted", err)
+				}
 			}
 		}
 	}
