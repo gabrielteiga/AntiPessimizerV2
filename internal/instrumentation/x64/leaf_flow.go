@@ -40,9 +40,9 @@ func rewriteFunctionBody(code []byte, source, base uint64, framed bool, prologue
 	return rewriteFunctionWithPatch(code, source, base, framed, prologue, JumpSize, false)
 }
 func rewriteFunctionWithPatch(code []byte, source, base uint64, framed bool, prologue, patchSize int, nativeFunction bool) (leafBody, error) {
-	return rewriteSelectedFunction(code, source, base, framed, prologue, patchSize, nativeFunction, false, false, nil, nil)
+	return rewriteSelectedFunction(code, source, base, framed, prologue, patchSize, nativeFunction, false, false, nil, nil, nil)
 }
-func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prologue, patchSize int, nativeFunction, savedRBX, restoreRDI bool, selected map[uint64]bool, restored map[int]int) (leafBody, error) {
+func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prologue, patchSize int, nativeFunction, savedRBX, restoreRDI bool, selected map[uint64]bool, restored map[int]int, resumeEntries map[int]bool) (leafBody, error) {
 	fail := func(reason string) (leafBody, error) {
 		return leafBody{}, fmt.Errorf("%w: leaf: %s", ErrUnsupported, reason)
 	}
@@ -333,7 +333,7 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 						if d.inst.AddrSize == 32 {
 							target = uint64(uint32(arg.Disp))
 						}
-						span, valid := checkedBodyMemoryRange(instructions, index, target)
+						span, valid := checkedBodyMemoryRange(instructions, index, target, resumeEntries)
 						if !valid || span.overlaps(source, source+uint64(len(code))) {
 							return fail("absolute memory overlaps source or escapes user space")
 						}
@@ -349,7 +349,7 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 				// The CPU sign extends the encoded displacement in RIP mode.
 				disp := int64(int32(binary.LittleEndian.Uint32(code[d.offset+d.inst.PCRelOff:])))
 				target, ok := address(source+uint64(d.offset+d.inst.Len), disp)
-				span, valid := checkedBodyMemoryRange(instructions, index, target)
+				span, valid := checkedBodyMemoryRange(instructions, index, target, resumeEntries)
 				if !ok || target == 0 || !valid {
 					return fail("invalid RIP target")
 				}

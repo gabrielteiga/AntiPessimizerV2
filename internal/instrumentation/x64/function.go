@@ -61,6 +61,9 @@ func (p *PEImage) BuildSelectedFunction(rva, size uint32, loadedBase, base, ente
 	return p.buildSelectedFunction(rva, size, loadedBase, base, enter, exit, unwind, id, targets)
 }
 func (p *PEImage) buildSelectedFunction(rva, size uint32, loadedBase, base, enter, exit, unwind uint64, id uint32, selected map[uint64]bool) (FunctionPlan, error) {
+	// Handler/table planning may disable tail transfers below. Keep the whole
+	// selection for data-alias checks even when tails are not allowed.
+	selectedEntries := selected
 	fail := func(reason string) (FunctionPlan, error) {
 		return FunctionPlan{}, fmt.Errorf("%w: function: %s", ErrUnsupported, reason)
 	}
@@ -179,13 +182,26 @@ func (p *PEImage) buildSelectedFunction(rva, size uint32, loadedBase, base, ente
 	// The original prologue was checked above. The exact replacement emits
 	// a matching PUSH RBX and unwind action together.
 	savedRBX := originalInfo[1] != 0 && body[0] == 0x53
-	flow, err := rewriteSelectedFunction(body, source-uint64(prefix), base, framed, int(originalInfo[1]), len(entry)+prefix, true, savedRBX, restoreRDI, selected, restored)
+	flow, err := rewriteSelectedFunction(body, source-uint64(prefix), base, framed, int(originalInfo[1]), len(entry)+prefix, true, savedRBX, restoreRDI, selected, restored, scopeEntryOffsets(metadata, rva, size, prefix))
 	if err != nil {
 		return FunctionPlan{}, err
 	}
 	if table != nil {
 		if err := table.relocate(code, body, rva, source, base, prefix, &flow); err != nil {
 			return FunctionPlan{}, err
+		}
+	}
+	for _, data := range flow.dataTargets {
+		if data.addressOnly {
+			continue // computing an original function pointer does not read its bytes
+		}
+		for target := range selectedEntries {
+			// A 14-byte entry jump can consume up to 14 more bytes to finish
+			// its last x64 instruction. Other clone addresses/extents are not
+			// part of this planner call, so conservatively protect all 28.
+			if data.overlaps(target, target+JumpSize+14) {
+				return fail("static memory overlaps a selected entry patch window")
+			}
 		}
 	}
 	flow.overwrite -= prefix
@@ -665,4 +681,24 @@ func savedAtOffset(mem x86asm.Mem, want, remainingStack int64, frame byte, frame
 		return mem.Disp+remainingStack == want
 	}
 	return frameEstablished && mem.Base == x86asm.RAX+x86asm.Reg(frame&15) && mem.Disp+int64(frame>>4)*16 == want
+}
+
+// Only called after validated scopes and typed tables have been collected.
+// These nonlocal entries can bypass a predecessor just like an explicit branch.
+func scopeEntryOffsets(metadata functionUnwind, rva, size uint32, prefix int) map[int]bool {
+	entries := map[int]bool{}
+	add := func(pc uint32) {
+		if pc >= rva && uint64(pc) < uint64(rva)+uint64(size) {
+			entries[int(pc-rva)+prefix] = true
+		}
+	}
+	for at := 4; at < len(metadata.scopes); at += 16 {
+		add(binary.LittleEndian.Uint32(metadata.scopes[at+12:]))
+	}
+	for _, table := range metadata.typeTables {
+		for at := 8; at < len(table.data); at += 8 {
+			add(binary.LittleEndian.Uint32(table.data[at:]))
+		}
+	}
+	return entries
 }

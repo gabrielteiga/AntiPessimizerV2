@@ -1354,3 +1354,27 @@ negações. As permissões de registradores e memória continuam idênticas: nã
 introduz escritas não voláteis em folhas, nem destinos indiretos não comprovados.
 O corpus Windows compara CMP/CMOV com modelos signed/unsigned/overflow/paridade
 independentes, e a seleção de duas entradas estáticas é validada em cada condição.
+
+
+### Referências de memória entre métodos selecionados
+
+A pré-validação também verifica se um load/store estático de um método toca a
+entrada de outro selecionado. Instrumentar ambos modificaria o dado observado;
+nesses casos a seleção é recusada antes da instalação. A prova usa o intervalo
+completo do operando RIP/absoluto, inclusive após rebasing de moffs64, e mantém
+o mapa da seleção para handlers que não permitem tail transfers. Calcular um
+ponteiro por LEA ou MOV imediato não lê os bytes de destino e continua permitido.
+
+O planner de um método não recebe os endereços/extents dos demais clones. Por
+isso protege conservadoramente28 bytes por entrada: jump máximo14, mais até14
+para completar a última instrução x64. Essa margem pode recusar uma referência
+a bytes que um patch concreto menor não alteraria. Ela não é apresentada como
+tamanho exato do patch; evita autorizar um dado que outra instalação pode mudar.
+Referências disjuntas e métodos não selecionados conservam o comportamento anterior.
+
+
+A prova de máscara para índices de bits também inclui entradas não locais:
+landings de scopes CRT/Delphi e destinos de tabelas tipadas. Uma captura não
+pode retomar no acesso e ignorar o AND obrigatório. Retomar na própria máscara
+continua permitido. Esses offsets vêm dos metadados já validados e mantêm a
+tradução de prefixo da cópia; nenhuma instrução de origem é alterada pela prova.
