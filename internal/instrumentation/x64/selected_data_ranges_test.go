@@ -72,3 +72,30 @@ func TestHandlerCannotDiscardSelectionDataAliasProof(t *testing.T) {
 		t.Fatal("handler lost selection proof", err)
 	}
 }
+
+func TestExceptionResumeCannotBypassStaticBitIndexMask(t *testing.T) {
+	image, original := scopesPE()
+	code := append(bytes.Clone(original[:5]), 0x48, 0x83, 0xe1, 63) // AND RCX,63
+	code = append(code, 0x48, 0x0f, 0xa3, 0x0d)
+	code = binary.LittleEndian.AppendUint32(code, 0x1100-peLeafRVA-17)
+	code = append(code, original[len(original)-6:]...)
+	copy(image[0x220:], code)
+	w32(image, 0x404, peLeafRVA+uint32(len(code)))
+	for _, landing := range []uint32{5, 9} {
+		w32(image, 0x49c, peLeafRVA+landing)
+		_, err := BuildPEFunction(image, peLeafRVA, uint32(len(code)), 0x100000, 0x180000, 0x300000, 0x400000, 0x500000, 1)
+		if landing == 5 && err != nil || landing == 9 && !errors.Is(err, ErrUnsupported) {
+			t.Fatalf("landing=%d error=%v", landing, err)
+		}
+	}
+}
+
+func TestTypedAndDirectCatchEntriesSharePredecessorProtection(t *testing.T) {
+	m := functionUnwind{scopes: make([]byte, 20), typeTables: []delphiTypeTable{{data: make([]byte, 12)}}}
+	binary.LittleEndian.PutUint32(m.scopes[16:], 0x1030)
+	binary.LittleEndian.PutUint32(m.typeTables[0].data[8:], 0x1040)
+	entries := scopeEntryOffsets(m, 0x1020, 64, 1)
+	if len(entries) != 2 || !entries[17] || !entries[33] {
+		t.Fatal("exception entries lost", entries)
+	}
+}

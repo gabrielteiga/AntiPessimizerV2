@@ -1371,3 +1371,10 @@ para completar a última instrução x64. Essa margem pode recusar uma referênc
 a bytes que um patch concreto menor não alteraria. Ela não é apresentada como
 tamanho exato do patch; evita autorizar um dado que outra instalação pode mudar.
 Referências disjuntas e métodos não selecionados conservam o comportamento anterior.
+
+
+A prova de máscara para índices de bits também inclui entradas não locais:
+landings de scopes CRT/Delphi e destinos de tabelas tipadas. Uma captura não
+pode retomar no acesso e ignorar o AND obrigatório. Retomar na própria máscara
+continua permitido. Esses offsets vêm dos metadados já validados e mantêm a
+tradução de prefixo da cópia; nenhuma instrução de origem é alterada pela prova.

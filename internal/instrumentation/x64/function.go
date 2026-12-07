@@ -182,7 +182,7 @@ func (p *PEImage) buildSelectedFunction(rva, size uint32, loadedBase, base, ente
 	// The original prologue was checked above. The exact replacement emits
 	// a matching PUSH RBX and unwind action together.
 	savedRBX := originalInfo[1] != 0 && body[0] == 0x53
-	flow, err := rewriteSelectedFunction(body, source-uint64(prefix), base, framed, int(originalInfo[1]), len(entry)+prefix, true, savedRBX, restoreRDI, selected, restored)
+	flow, err := rewriteSelectedFunction(body, source-uint64(prefix), base, framed, int(originalInfo[1]), len(entry)+prefix, true, savedRBX, restoreRDI, selected, restored, scopeEntryOffsets(metadata, rva, size, prefix))
 	if err != nil {
 		return FunctionPlan{}, err
 	}
@@ -681,4 +681,24 @@ func savedAtOffset(mem x86asm.Mem, want, remainingStack int64, frame byte, frame
 		return mem.Disp+remainingStack == want
 	}
 	return frameEstablished && mem.Base == x86asm.RAX+x86asm.Reg(frame&15) && mem.Disp+int64(frame>>4)*16 == want
+}
+
+// Only called after validated scopes and typed tables have been collected.
+// These nonlocal entries can bypass a predecessor just like an explicit branch.
+func scopeEntryOffsets(metadata functionUnwind, rva, size uint32, prefix int) map[int]bool {
+	entries := map[int]bool{}
+	add := func(pc uint32) {
+		if pc >= rva && uint64(pc) < uint64(rva)+uint64(size) {
+			entries[int(pc-rva)+prefix] = true
+		}
+	}
+	for at := 4; at < len(metadata.scopes); at += 16 {
+		add(binary.LittleEndian.Uint32(metadata.scopes[at+12:]))
+	}
+	for _, table := range metadata.typeTables {
+		for at := 8; at < len(table.data); at += 8 {
+			add(binary.LittleEndian.Uint32(table.data[at:]))
+		}
+	}
+	return entries
 }

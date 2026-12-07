@@ -42,8 +42,8 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 Main: **#130**, `6eeb06db288a3ef492179241fdf0cae94b53588e`, árvore
 `c60b9f81806a58d2c1a9a4d5f5a300e9933b33d5`, igual ao head aprovado
 `9e1a3bdea9e95e2a7d92712a1fd5bcb061822256`. Cinco checks aprovados: Go47922977566,
-owner47922977652/47922861481. Pós-merge Go47924222419 em execução;
-owner47924222423 aprovado. #129 pós-merge Go47922569447/owner47922569350 passou,
+owner47922977652/47922861481. Pós-merge Go47924222419 e
+owner47924222423 aprovados. #129 pós-merge Go47922569447/owner47922569350 passou,
 assim como #128/#127/#126. Corpus8651/8777+113tiny/523scopes. Não reaplicar.
 
 #129 completou16 CMOV; todos4096 vetores Windows passaram, com verificação de
@@ -201,3 +201,12 @@ warmup (N6), zero unwinds/caught/typed; todos3 cenários curtos continuam exigid
 #61 ainda head2708ac1 com checks públicos aprovados; aceitação licenciada
 47920034484/job146980237553 sem runner/steps. Sincronizar com main final sem
 cancelar job licenciado real e manter draft sem certificação10.4.
+
+
+A mesma proteção de memória agora considera retomadas de exceção para a prova
+AND+BT/BTS/BTR/BTC: scopeEntryOffsets coleta landings CRT/Delphi e entradas das
+tabelas tipadas. Retomar diretamente no acesso invalida a prova; retomar na
+máscara preserva-a. Regressão CRT testa as duas alternativas e teste das tabelas
+tipadas preserva offsets/prefixo. Isso corrige a prova de predecessor introduzida
+em#127, além do alias entre entradas selecionadas. Race/corpus e cross-vet/build
+passaram após ambos os fixes. Nenhuma alteração de ABI nativa. CI obrigatória.
