@@ -159,6 +159,16 @@ func Build(code []byte, source, trampoline, hook uint64) (Plan, error) {
 				return unsupported("address-size-relative memory is not supported")
 			}
 			if mem.Base != x86asm.RIP {
+				if mem.Base == 0 && mem.Index == 0 && mem.Segment == 0 {
+					target := uint64(mem.Disp)
+					if inst.AddrSize == 32 {
+						target = uint64(uint32(mem.Disp))
+					}
+					span, valid := checkedStaticMemoryRange(inst, target)
+					if !valid || span.overlaps(source, source+uint64(consumed)) || span.overlaps(trampoline, trampoline+uint64(consumed)+JumpSize) {
+						return unsupported("absolute memory overlaps source/trampoline or escapes user space")
+					}
+				}
 				continue
 			}
 			if mem.Segment != 0 {
@@ -173,8 +183,8 @@ func Build(code []byte, source, trampoline, hook uint64) (Plan, error) {
 			if !valid {
 				return unsupported("RIP target overflow")
 			}
-			span, valid := checkedRIPRange(inst, target)
-			if !valid {
+			span, valid := checkedStaticMemoryRange(inst, target)
+			if target == 0 || !valid {
 				return unsupported("RIP target outside supported user space")
 			}
 			if span.overlaps(source, source+uint64(consumed)) {

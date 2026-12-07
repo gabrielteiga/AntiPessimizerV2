@@ -97,3 +97,57 @@ func TestRIPMemoryRangeCannotCrossUserAddressLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestAbsoluteMemoryRangesRespectRebasingAndSourceBoundaries(t *testing.T) {
+	const source, clone = uint64(0x101020), uint64(0x180000)
+	for _, opcode := range []byte{0xa1, 0xa3} {
+		for _, region := range []uint64{source, clone} {
+			for _, distance := range []uint64{8, 7, 0} {
+				code := []byte{0x48, opcode}
+				code = binary.LittleEndian.AppendUint64(code, region-distance)
+				code = append(code, bytes.Repeat([]byte{0x90}, 16)...)
+				code = append(code, 0xc3)
+				for name, build := range map[string]func() error{
+					"prefix": func() error { _, err := Build(code, source, clone, 0x300000); return err },
+					"leaf":   func() error { _, err := BuildLeaf(code, source, clone, 0x300000, 0x400000, 1); return err },
+				} {
+					err := build()
+					if distance == 8 && err != nil || distance < 8 && !errors.Is(err, ErrUnsupported) {
+						t.Errorf("%s opcode=%x region=%x distance=%d: %v", name, opcode, region, distance, err)
+					}
+				}
+			}
+		}
+		for _, distance := range []uint64{8, 7, 0} {
+			code := literalGetterCode()
+			code = append(code[:len(code)-1], bytes.Repeat([]byte{0x90}, 16)...)
+			code = append(code, 0xc3)
+			code[1] = opcode
+			binary.LittleEndian.PutUint64(code[2:], testTableImageBase+uint64(peLeafRVA)-distance)
+			image := literalPE(code, 2)
+			for name, build := range map[string]func() error{
+				"PE leaf": func() error {
+					_, err := BuildPELeaf(image, peLeafRVA, uint32(len(code)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 1)
+					return err
+				},
+				"PE function": func() error {
+					_, err := BuildPEFunction(image, peLeafRVA, uint32(len(code)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 0x150300200, 1)
+					return err
+				},
+			} {
+				err := build()
+				if distance == 8 && err != nil || distance < 8 && !errors.Is(err, ErrUnsupported) {
+					t.Errorf("%s rebased opcode=%x distance=%d: %v", name, opcode, distance, err)
+				}
+			}
+		}
+	}
+	// A direct null dereference must retain the original fault, not be confused
+	// with an overflowing range. Register-relative fault paths remain separate.
+	code := append([]byte{0x48, 0xa1}, make([]byte, 8)...)
+	code = append(code, bytes.Repeat([]byte{0x90}, 16)...)
+	code = append(code, 0xc3)
+	if _, err := BuildLeaf(code, source, clone, 0x300000, 0x400000, 1); err != nil {
+		t.Fatal("null fault operand rejected", err)
+	}
+}

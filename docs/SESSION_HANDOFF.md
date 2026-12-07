@@ -252,3 +252,14 @@ Pós-merge #125: Go 47900364854 teve startup_failure sem jobs/checks; rerun
 solicitado. Owner 47900207830 e longo typed-worker 47900258308 ainda em fila.
 O longo usa SHA 08505e1, 3600 segundos/modo. Consultar resultados; não declarar
 que a CI pós-merge ou o longo passaram enquanto estiverem pendentes.
+
+O alcance completo também é conferido em memória absoluta sem base/índice,
+incluindo MOV moffs64 após DIR64/ASLR; offsets thread-relative GS/FS mantêm
+sua regra própria. Regressões cobrem adjacência, interseção, base carregada e
+preservação do operando absoluto nulo que deve continuar causando sua falha
+original. Corpus segue 8651/113/523. FuzzNativeFunctionPlan (528073 execs) e
+FuzzPreparedImagePlan (128 execs) encerraram PASS em 45 s, antes dessa extensão.
+#126 anterior head 7876801 teve startup_failure Go 47900755254 e owner
+47900843117/47900749105 sem jobs. Página de Actions informa erro interno
+inesperado, não erro de código/YAML; rerun de Go respondeu 403 cannot be retried.
+Não integrar sem checks. Consultar novo head e estado remoto após o push.

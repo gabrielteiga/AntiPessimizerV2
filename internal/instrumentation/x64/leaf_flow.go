@@ -328,6 +328,17 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 					return fail("address-size stack memory")
 				}
 				if arg.Base != x86asm.RIP {
+					if arg.Base == 0 && arg.Index == 0 && arg.Segment == 0 {
+						target := uint64(arg.Disp)
+						if d.inst.AddrSize == 32 {
+							target = uint64(uint32(arg.Disp))
+						}
+						span, valid := checkedStaticMemoryRange(d.inst, target)
+						if !valid || span.overlaps(source, source+uint64(len(code))) {
+							return fail("absolute memory overlaps source or escapes user space")
+						}
+						out.dataTargets = append(out.dataTargets, span)
+					}
 					continue
 				}
 				hasRIP = true
@@ -338,8 +349,8 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 				// The CPU sign extends the encoded displacement in RIP mode.
 				disp := int64(int32(binary.LittleEndian.Uint32(code[d.offset+d.inst.PCRelOff:])))
 				target, ok := address(source+uint64(d.offset+d.inst.Len), disp)
-				span, valid := checkedRIPRange(d.inst, target)
-				if !ok || !valid {
+				span, valid := checkedStaticMemoryRange(d.inst, target)
+				if !ok || target == 0 || !valid {
 					return fail("invalid RIP target")
 				}
 				// A LEA of the entry produces the original function pointer.

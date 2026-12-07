@@ -1311,3 +1311,10 @@ potencialmente negativo ou além do word, por isso são recusados em RIP até ha
 prova dos limites. As cinco rotinas retiradas do corpus estático são 0x78b0,
 0x38f70, 0x3db00, 0x14fe60 e 0x172010. Isso não afirma que o código original
 está errado: falta prova suficiente para autorizar a instrumentação desses casos.
+
+A mesma validação cobre operandos absolutos sem base/índice, incluindo MOV
+moffs64 depois da aplicação de DIR64 e da base carregada. Endereços GS/FS são
+thread-relative e seguem sua validação existente. Um acesso absoluto nulo
+continua representando a falha original; não se confunde com intervalo que
+ultrapassa o espaço suportado. Registradores de endereço fornecidos pela
+aplicação não são tratados como endereços estáticos comprováveis.
