@@ -1,6 +1,6 @@
 # Retomada do AntiPessimizerV2
 
-Atualizado em 01/12/2026. Retomar o repositório existente e consultar o remoto;
+Atualizado em 07/12/2026. Retomar o repositório existente e consultar o remoto;
 não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Objetivo e instruções permanentes
@@ -39,13 +39,15 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main e retomada atual
 
-Main integrada até **#124**, `03ddab99debf0dee6d9df9b80b3fbef8a6eaf753`.
-Árvore `24adcdffc55b599c2c65b8b08147a72d862823d2`, igual ao head aprovado
-`e636ba7a541a124eb3b3172d118dffc040408671`. Cinco checks do head aprovados.
-Pós-merge Go **46655576175**: conferir; owner **46655576451** aprovado.
-Não reaplicar entregas. #123 pós-merge Go 46652577834 e owner 46652578373 aprovados.
+Main integrada até **#125**, `08505e1825bca18c6ee5b2113ee1978725ff73e3`,
+árvore `4b4dbf3cfd735ade1c7c170d896fc35d18582739`, igual ao head aprovado
+`aeacf52f61b1ee710cc878388e888f60b5b9605a`. Cinco checks aprovados no head.
+Pós-merge Go 47900364854 teve startup_failure interno sem jobs e foi repetido;
+owner 47900207830 e longo typed-worker 47900258308 ainda aguardavam execução.
+#124 e #123 pós-merge aprovados. Reconsultar antes de anunciar sucesso atual.
+Não reaplicar entregas. Objetivo contínuo ativo; validação manual só ao final.
 
-| PR | Entrega | Pós-merge Go |
+| PR | Entrega | Pós-merge Go aprovado |
 |---|---|---|
 | #117 | CI sem push de branch duplicado, checkout/base exatos, ProducerSuiteAlreadyPassed | 46045630902 |
 | #118 | DIR64 em literais, tails estáticas voláteis LEA/MOV/CMOV e epílogos | 46637728326 |
@@ -53,8 +55,6 @@ Não reaplicar entregas. #123 pós-merge Go 46652577834 e owner 46652578373 apro
 | #120 | MOV moffs64 e literais preservados; getter/oráculo de 40 estados de unwind | 46640821013 |
 | #121 | Scopes Delphi em cadeias herdadas contíguas, incluindo matcher tipado | 46648281452 |
 | #122 | Custo pareado no construtor Delphi real, aquecimento, ordem alternada e QPC bruto | 46650337842 |
-| #123 | Endurance com CPU/memória/handles e smoke de seis segundos por modo | 46652577834 |
-| #124 | Recusa de VEX/EVEX/XOP antes de provas escalares/fingerprints | 46655576175, conferir |
 
 #121 merge `e3c243122dedb4c1ddba0dcfa54344df13cc13b1`, árvore
 `137cfdc4d3c55c4e2aac9e582ce870e3ef774ecd`, igual ao head
@@ -117,8 +117,8 @@ separado. Esse custo restrito não é o overhead completo da aplicação.
 ## PR #61 — aceitação licenciada, ainda draft
 
 Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`.
-Esta branch incorpora main #124. O head anterior
-e6668935025502ae196585578fd4126def940884 incorporava main #120; cinco checks públicos aprovados, Go 46641282398. Run licenciado
+Último head consultado e6668935025502ae196585578fd4126def940884, incorporando
+main #120; cinco checks públicos aprovados, Go 46641282398. Run licenciado
 46641274419 aguardava runner, sem passos. Reconsultar remoto e sincronizar com
 a main final antes de publicar/considerar merge. Concurrency cancela heads
 anteriores; evitar cancelar uma execução licenciada real sem antes conferir.
@@ -198,10 +198,47 @@ main aprovada (3600 segundos por modo), guardar run/SHA e acompanhar sem declara
 conclusão antecipada. Sincronizar #61 com main final em um push consolidado.
 
 
-## Objetivo contínuo
+## Endurance encerrada e nova comparação de posse da exceção
 
-O objetivo desta conversa está ativo: continuar implementação e acompanhar os
-ensaios demorados, sem solicitar validação manual intermediária. O run longo
-precisa ser lançado na main aprovada e analisado quando terminar. Um job longo
-normalmente em execução é espera esperada, não evidência concluída. #61 continua
-exigindo o runner licenciado, além de todos os checks do novo SHA sincronizado.
+Run 46656529504, SHA da main #124, terminou aprovado: uma hora por modo,
+108.010 calls/54.005 returns/54.005 unwinds incluindo aquecimento, sem frames
+pendentes ou incompletude, handles 98->98. Porém private bytes cresceram
+131.223.552 no baseline e 90.615.808 no instrumentado. NÃO anunciar estabilidade
+de memória. Artefatos analisados em `/workspace/work/evidence/reference-endurance-46656529504`;
+resumo com hash/dados em `docs/phase0/reference-delphi-endurance.md` e data JSON.
+O catch desse construtor é externo C e não libera explicitamente pelo RTL.
+
+Worktree `AntiPessimizerV2-delphi-typed-endurance`, branch
+`test/delphi-owned-exception-endurance`: acrescenta o longo da worker real
+191700, cuja EReadError é capturada por Exception dentro do próprio Delphi.
+Mantém construtor como diagnóstico e testa ambos no smoke (6 s/modo).
+Workflow default typed-worker; artefatos separados e campo workload conferido.
+Worker: calls/returns `10+30*N`, unwind zero; VEH `9+30*N` exceções tipadas nos
+pares de ambos modos e aquecimentos. Não inferir correção de memória antes de
+ler o novo longo. Preservar o dado anterior, sem budgets para forçar aprovação.
+
+#61 head 54c9d45bf0ccb9129bccbcebaf3b10b1891d7d55 tem cinco checks públicos
+aprovados; run licenciado 46655805394 foi cancelado sem runner/steps após fila.
+Reconsultar/sincronizar só após main final. Não integrar draft sem aceitação.
+Fuzzings da sessão anterior não tiveram resultado final recuperado nesta
+retomada; não anunciá-los como aprovados sem uma execução verificável.
+
+
+## Sincronização da aceitação licenciada em 07/12
+
+Esta branch #61 incorpora main #125. O head anterior 54c9d45 tinha cinco
+checks públicos aprovados; o run licenciado 46655805394 encerrou cancelled sem
+runner/steps em 02/12. Não havia execução licenciada em andamento na consulta
+anterior ao merge. O novo head precisa de todos os checks públicos e do workflow
+Delphi 10.4 real; manter draft e não integrar sem o runner licenciado.
+
+#126 está aberto, head 6a5fce31a0964066568d78421c46cfcde7d0c070: valida spans
+RIP/absolutos completos e acrescenta 4096 comparações nativas geradas. Ainda não
+integrado: Actions reportou erro interno de inicialização, sem jobs, nos heads
+anteriores. Não reaplicar nem escolher esses commits como base aprovada. Quando
+#126 for integrado com checks e pós-merge, sincronizar novamente esta aceitação.
+
+A autoria continua exclusivamente Gabriel Teiga; identidade de autor/committer,
+user.useConfigOnly e hooks verificados antes de publicar esta sincronização.
+Objetivo contínuo ativo; não pedir validação manual intermediária, nem confundir
+ensaios sintéticos/C/da DLL fixada com certificação do compilador Delphi 10.4.
