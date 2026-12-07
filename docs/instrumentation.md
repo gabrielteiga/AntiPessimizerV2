@@ -1345,3 +1345,12 @@ reentrantes são comparados no Windows com contagens e tempos dos eventos reais.
 Metadados, hashes e relatórios derivados são separados do corpus original; esses
 casos não demonstram que o Delphi10.4 emitiu tal layout. Saves locais de Delphi
 permanecem recusados até haver prova específica.
+
+
+### Condições escalares completas
+
+CMOV agora cobre as16 condições, incluindo overflow, sinal e paridade e suas
+negações. As permissões de registradores e memória continuam idênticas: não
+introduz escritas não voláteis em folhas, nem destinos indiretos não comprovados.
+O corpus Windows compara CMP/CMOV com modelos signed/unsigned/overflow/paridade
+independentes, e a seleção de duas entradas estáticas é validada em cada condição.

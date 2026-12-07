@@ -41,7 +41,11 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 		code = append(code, 0x48, 0x03, 0x44, 0x24, 40, 0x48, 0x33, 0x44, 0x24, 48)
 	}
 	for i, count := 0, 8+random.Intn(17); i < count; i++ {
-		op := differentialOperation{kind: random.Intn(10), immediate: random.Uint32(), constant: random.Uint64()}
+		op := differentialOperation{kind: random.Intn(11), immediate: random.Uint32(), constant: random.Uint64()}
+		if !floating && i == 0 {
+			op.kind = 10
+			op.immediate = op.immediate&0x0fffffff | uint32((seed-0x5eed)/2&15)<<28
+		}
 		if floating {
 			op.kind %= 3
 			values := []float64{0.1, 0.25, 0.75, 1.25, 1.5, 3.1}
@@ -132,6 +136,10 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 				value ^= op.constant
 			case 9:
 				value += (op.constant >> (value & 63)) & 1
+			case 10:
+				if differentialCondition(byte(op.immediate>>28), value, op.constant) {
+					value = immediate
+				}
 			}
 		}
 		return value
@@ -147,4 +155,13 @@ func TestGeneratedDifferentialProgramsHaveCheckedLeafPlans(t *testing.T) {
 			t.Fatal("generated program plan", i, err)
 		}
 	}
+}
+
+// Predicates use Go signed/unsigned comparisons independently of the decoder.
+// Overflow and parity are defined from the subtraction performed by CMP.
+func differentialCondition(condition byte, a, b uint64) bool {
+	result := a - b
+	overflow := (int64(a) < 0) != (int64(b) < 0) && (int64(result) < 0) != (int64(a) < 0)
+	parity := bits.OnesCount8(byte(result))%2 == 0
+	return [16]bool{overflow, !overflow, a < b, a >= b, a == b, a != b, a <= b, a > b, int64(result) < 0, int64(result) >= 0, parity, !parity, int64(a) < int64(b), int64(a) >= int64(b), int64(a) <= int64(b), int64(a) > int64(b)}[condition]
 }

@@ -39,18 +39,23 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main e trabalho pendente
 
-Main: **#127**, `96a8181393d3c68c430c12a417f03280ae174886`, árvore
-`7334cccec47b60d18f0cecf43ed10aeaaa02a7be`, igual ao head aprovado
-`0ad9824210b15627048c75134c693a2e53bd97e0`. Cinco checks do head aprovados:
-Go47917662400, owner47917662149/47917560707. Pós-merge Go47918614453 em execução;
-owner47918614281 aprovado. #126 pós-merge Go47916863411/owner47916863553 aprovados.
-Preservar entregas. Corpus atual 8651/8777, mais113 tiny e523 scopes Delphi;
-as cinco bit strings reais sem prova continuam recusadas.
+Main: **#128**, `83216c60bf56b226f86514c5c158884ec5349845`, árvore
+`f1fd9f80553e3b1007c75694cd78c122da2c4767`, igual ao head aprovado
+`7964e876ff48f35823cc03b9c3fc639a0b13e36e`. Cinco checks do head aprovados:
+Go47919000578, owner47919000580/47918888072. Pós-merge Go47919902654 em
+execução; owner47919902596 aprovado. #127 e #126 pós-merge aprovados.
+Não reaplicar. Corpus8651/8777,113 tiny,523 scopes; cinco bit strings reais sem
+prova permanecem recusadas. #127 também passou nas comparações de carry/memória
+16/32/64 bits e nos4096 vetores gerados com BT limitado por máscara.
 
-#126: spans RIP/absolutos completos, moffs64 após ASLR, adjacência e identidade
-LEA/falhas preservadas; 4096 comparações geradas Windows. #127: AND imediatamente
-anterior limita índice BT/BTS/BTR/BTC ao mesmo word em todos os caminhos; testa
-carry e memória original/clone em 16/32/64 bits. Não liberar índices arbitrários.
+Branch `feat/complete-scalar-conditional-moves`, worktree
+`AntiPessimizerV2-cmov-flags`: completa CMOVO/NO/S/NS/P/NP, mantendo validação
+de registradores/memória e seleção estática. Testes preservam bytes das16
+condições, recusam destino não volátil sem frame e conferem duas entradas
+selecionadas/bypass para todas as condições. Corpus gerado força cada condição
+em dois programas inteiros, comparando CMP/CMOV com modelo independente (Go
+signed/unsigned, overflow e paridade). Local race/corpus e cross-vet/build
+aprovados; execução efetiva Windows ainda precisa aprovar no novo SHA.
 
 ## Scopes Delphi herdados com padding conferido
 
@@ -106,7 +111,7 @@ reentrada conduzida por C, não recursão Pascal certificada.
 ## PR #61: aceitação licenciada, ainda draft
 
 Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`, head
-**7f11149473e13e6524315707b947fcba2d439131**, sincronizado com main #125.
+**2708ac1625207cf723ca3812b890df5d8275cd2d**, sincronizado com main #128.
 Descrição do PR atualizada. O head anterior 54c9d45 tinha cinco checks públicos
 aprovados (Go 46655822124); run licenciado **46655805394** foi cancelado em
 02/12 sem runner/steps. Nenhuma execução licenciada estava ativa antes do push.
@@ -157,3 +162,11 @@ Conector/CLI GitHub autenticados como proprietário. Publicar checks numa chamad
 concluída e fazer merge em outra com expected_head_sha. Download de artefato pelo
 CLI pode redirecionar com 403; conector funcionou. Não usar download_file para
 File Service IDs. Objetivo contínuo ativo; CI longa normal é espera esperada.
+
+
+#128 artefatos conferidos em `/workspace/work/evidence/reference-delphi-47919000578`:
+catch200/100ret/100unw; typed200/200/0 (104 EReadError); nested800/400/400,
+quatro frames, métricas completas sem abertos/abandonados. Código intacto.
+#61 head2708ac1 incorpora128; run anterior47902901894 estava queued sem
+runner/steps ao sincronizar. Conferir checks públicos e novo run licenciado.
+Longo47916912928 segue em execução, não duplicar/cancelar.
