@@ -99,7 +99,11 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    longo do construtor passou em contagens/handles, mas mostrou crescimento
    privado também no baseline. A [análise](phase0/reference-delphi-endurance.md)
    mantém esse limite explícito. A comparação seguinte usa EReadError capturada
-   na própria worker Delphi, mantendo ambos os cenários na CI curta.
+   na própria worker Delphi. A fonte também revela streams/writers não liberados
+   a cada reinvocação dessa worker, então ela permanece diagnóstica. Um terceiro
+   cenário usa apenas chamadas válidas do construtor com buffer do chamador, sem
+   essas recriações ou falha nula. A CI curta exige os três e guarda relatórios
+   separados; estabilidade depende da medição longa, não só da captura interna.
 
    O ensaio automatizado de Delphi 10.4 prepara a mesma comparação de custo e
    operação prolongada. A evidência em Delphi depende da execução no runner

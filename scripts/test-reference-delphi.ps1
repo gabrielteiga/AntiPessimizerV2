@@ -1,7 +1,7 @@
 param(
     [string]$Output = (Join-Path $env:RUNNER_TEMP 'ap-reference-delphi'),
     [ValidateRange(6,7200)][int]$EnduranceSeconds = 6,
-    [ValidateSet('both','constructor','typed-worker')][string]$EnduranceCase = 'both'
+    [ValidateSet('all','both','constructor','typed-worker','constructor-normal')][string]$EnduranceCase = 'all'
 )
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Output | Out-Null
@@ -30,9 +30,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Derived inherited metadata changed real Delphi exception behavior' }
     go test -v -count=1 -timeout=45s ./internal/instrumentation/native -run '^TestReferenceDelphiPairedInstrumentedCost$'
     if ($LASTEXITCODE -ne 0) { throw 'Paired cost comparison changed real Delphi results or counts' }
-    $workloads = if ($EnduranceCase -eq 'both') { @('constructor', 'typed-worker') } else { @($EnduranceCase) }
+    $workloads = if ($EnduranceCase -eq 'all') { @('constructor', 'typed-worker', 'constructor-normal') } elseif ($EnduranceCase -eq 'both') { @('constructor', 'typed-worker') } else { @($EnduranceCase) }
     foreach ($workload in $workloads) {
-        $test = if ($workload -eq 'typed-worker') { '^TestReferenceDelphiTypedInstrumentedEndurance$' } else { '^TestReferenceDelphiInstrumentedEndurance$' }
+        $test = switch ($workload) {
+            'typed-worker' { '^TestReferenceDelphiTypedInstrumentedEndurance$' }
+            'constructor-normal' { '^TestReferenceDelphiNormalConstructorEndurance$' }
+            'constructor' { '^TestReferenceDelphiInstrumentedEndurance$' }
+        }
         go test -v -count=1 -timeout "$($EnduranceSeconds * 2 + 90)s" ./internal/instrumentation/native -run $test
         if ($LASTEXITCODE -ne 0) { throw "Real Delphi endurance changed calls, resources or exception behavior: $workload" }
     }

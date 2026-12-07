@@ -39,23 +39,33 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main e trabalho pendente
 
-Main: **#128**, `83216c60bf56b226f86514c5c158884ec5349845`, árvore
-`f1fd9f80553e3b1007c75694cd78c122da2c4767`, igual ao head aprovado
-`7964e876ff48f35823cc03b9c3fc639a0b13e36e`. Cinco checks do head aprovados:
-Go47919000578, owner47919000580/47918888072. Pós-merge Go47919902654 em
-execução; owner47919902596 aprovado. #127 e #126 pós-merge aprovados.
-Não reaplicar. Corpus8651/8777,113 tiny,523 scopes; cinco bit strings reais sem
-prova permanecem recusadas. #127 também passou nas comparações de carry/memória
-16/32/64 bits e nos4096 vetores gerados com BT limitado por máscara.
+Main: **#129**, `34969840aac7b751c84aa5a3eae86f4908f7d69b`, árvore
+`4c75270117eea7fe25ba0e86392b3bdc57d9dbb9`, igual ao head aprovado
+`d30995c5d04ff631deb396dade517a2b9a31226c`. Cinco checks aprovados: Go47921550856,
+owner47921550939/47921528310. Pós-merge Go47922569447 em execução;
+owner47922569350 aprovado. #128 pós-merge Go47919902654/owner47919902596 passou.
+#126/#127 também conferidos. Corpus8651/8777 +113tiny/523scopes. Não reaplicar.
 
-Branch `feat/complete-scalar-conditional-moves`, worktree
-`AntiPessimizerV2-cmov-flags`: completa CMOVO/NO/S/NS/P/NP, mantendo validação
-de registradores/memória e seleção estática. Testes preservam bytes das16
-condições, recusam destino não volátil sem frame e conferem duas entradas
-selecionadas/bypass para todas as condições. Corpus gerado força cada condição
-em dois programas inteiros, comparando CMP/CMOV com modelo independente (Go
-signed/unsigned, overflow e paridade). Local race/corpus e cross-vet/build
-aprovados; execução efetiva Windows ainda precisa aprovar no novo SHA.
+#129 completa as16 CMOV e compara CMP/flags com modelos independentes; corrige
+o primeiro emitter que omitia CMOV e agora exige presença de todas16 no corpus.
+Todos4096 vetores Windows passaram no novo head. Destinos não voláteis e
+bypass de prova/seleção continuam recusados.
+
+Branch `test/reference-normal-constructor-endurance`, worktree
+`AntiPessimizerV2-reference-normal-endurance`, baseada na main#129. Nova revisão
+identificou quatro objetos stream/writer recriados por Worker sem Free ao
+retornar. Capturar EReadError no Delphi não isola essa outra duração de vida.
+Preservar longo47916912928 como diagnóstico, não anunciar estabilidade nele.
+
+Acrescenta cenário `constructor-normal`: duas chamadas válidas por par ao
+construtor real com buffer do chamador/DL=0. Confere retorno/campos, zera buffer
+entre chamadas, sem Worker repetida/nil-fault ou destructor adivinhado. Aguarda
+thread original e fecha cliente de pipe antes do baseline. Mesma cadência30/s,
+Nsegundos =>calls=returns=10+30*N, unwind/caught/typed=0; memória/handles/CPU
+brutos separados. Default smoke `all` executa os3; `both` mantém2anteriores.
+Workflow default constructor-normal, mantendo outros diagnósticos selecionáveis.
+Local cross-vet/build Go, MinGW-Werror, parser PowerShell/YAML passaram. Exigir
+CI real e analisar longo depois de aprovado; sem alegar certificação10.4.
 
 ## Scopes Delphi herdados com padding conferido
 
@@ -177,3 +187,9 @@ mas o emitter omitia case10. Original=clone, ambos diferentes do modelo, sem
 indício de falha de relocação. Corrigida emissão e acrescentada verificação
 portátil de que todas16 condições aparecem efetivamente no corpus. Conferir
 checks do novo SHA; não reaproveitar os checks do head anterior.
+
+
+#61 head2708ac1 tem cinco checks públicos aprovados (Go47920047449,
+owner47920046259/47920034578); run licenciado47920034484/job146980237553 está
+queued sem runner/steps. Run anterior47902901894 cancelado sem execução real.
+Sincronizar #61 uma vez após main final e conferir de novo; não integrar draft.
