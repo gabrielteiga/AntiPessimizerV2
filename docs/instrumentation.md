@@ -1331,3 +1331,17 @@ inteiro a um word e mantém a validação de interseção de spans; não libera 
 strings arbitrárias nem assume limites a partir dos valores típicos da aplicação.
 Os testes Windows comparam carry e alterações de memória entre origem e clone,
 e a comparação gerada acrescenta leitura limitada por BT seguida de ADC.
+
+
+### Padding em cadeias de scopes Delphi conferidos
+
+As mesmas verificações de padding inalcançável NOP/INT3 de um byte (até 16 bytes)
+também valem para cadeias sem saves locais com o handler Delphi reconhecido.
+Branches/fallthrough e endpoints de scopes não podem entrar na lacuna; nenhum
+byte novo é executado. Exige adaptador APHOOKK. As fixtures do construtor a930
+e da worker191700 excluem apenas um NOP existente após JMP, conservando todos os
+bytes executáveis. Catch/reraise, matcher EReadError/Exception e quatro frames
+reentrantes são comparados no Windows com contagens e tempos dos eventos reais.
+Metadados, hashes e relatórios derivados são separados do corpus original; esses
+casos não demonstram que o Delphi10.4 emitiu tal layout. Saves locais de Delphi
+permanecem recusados até haver prova específica.
