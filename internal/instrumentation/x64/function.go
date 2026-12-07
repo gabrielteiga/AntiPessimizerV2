@@ -61,6 +61,9 @@ func (p *PEImage) BuildSelectedFunction(rva, size uint32, loadedBase, base, ente
 	return p.buildSelectedFunction(rva, size, loadedBase, base, enter, exit, unwind, id, targets)
 }
 func (p *PEImage) buildSelectedFunction(rva, size uint32, loadedBase, base, enter, exit, unwind uint64, id uint32, selected map[uint64]bool) (FunctionPlan, error) {
+	// Handler/table planning may disable tail transfers below. Keep the whole
+	// selection for data-alias checks even when tails are not allowed.
+	selectedEntries := selected
 	fail := func(reason string) (FunctionPlan, error) {
 		return FunctionPlan{}, fmt.Errorf("%w: function: %s", ErrUnsupported, reason)
 	}
@@ -186,6 +189,19 @@ func (p *PEImage) buildSelectedFunction(rva, size uint32, loadedBase, base, ente
 	if table != nil {
 		if err := table.relocate(code, body, rva, source, base, prefix, &flow); err != nil {
 			return FunctionPlan{}, err
+		}
+	}
+	for _, data := range flow.dataTargets {
+		if data.addressOnly {
+			continue // computing an original function pointer does not read its bytes
+		}
+		for target := range selectedEntries {
+			// A 14-byte entry jump can consume up to 14 more bytes to finish
+			// its last x64 instruction. Other clone addresses/extents are not
+			// part of this planner call, so conservatively protect all 28.
+			if data.overlaps(target, target+JumpSize+14) {
+				return fail("static memory overlaps a selected entry patch window")
+			}
 		}
 	}
 	flow.overwrite -= prefix

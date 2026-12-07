@@ -39,33 +39,34 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main e trabalho pendente
 
-Main: **#129**, `34969840aac7b751c84aa5a3eae86f4908f7d69b`, árvore
-`4c75270117eea7fe25ba0e86392b3bdc57d9dbb9`, igual ao head aprovado
-`d30995c5d04ff631deb396dade517a2b9a31226c`. Cinco checks aprovados: Go47921550856,
-owner47921550939/47921528310. Pós-merge Go47922569447 em execução;
-owner47922569350 aprovado. #128 pós-merge Go47919902654/owner47919902596 passou.
-#126/#127 também conferidos. Corpus8651/8777 +113tiny/523scopes. Não reaplicar.
+Main: **#130**, `6eeb06db288a3ef492179241fdf0cae94b53588e`, árvore
+`c60b9f81806a58d2c1a9a4d5f5a300e9933b33d5`, igual ao head aprovado
+`9e1a3bdea9e95e2a7d92712a1fd5bcb061822256`. Cinco checks aprovados: Go47922977566,
+owner47922977652/47922861481. Pós-merge Go47924222419 em execução;
+owner47924222423 aprovado. #129 pós-merge Go47922569447/owner47922569350 passou,
+assim como #128/#127/#126. Corpus8651/8777+113tiny/523scopes. Não reaplicar.
 
-#129 completa as16 CMOV e compara CMP/flags com modelos independentes; corrige
-o primeiro emitter que omitia CMOV e agora exige presença de todas16 no corpus.
-Todos4096 vetores Windows passaram no novo head. Destinos não voláteis e
-bypass de prova/seleção continuam recusados.
+#129 completou16 CMOV; todos4096 vetores Windows passaram, com verificação de
+presença de cada condição no emitter. #130 introduziu constructor-normal;
+smoke6seg/modo =>180 calls/mode, private_growth0 nos dois, handles97->97. Não
+confundir smoke com estabilidade longa. Run longo **47924226315**, SHA main#130,
+constructor-normal3600seg/modo, em execução. Worker longo **47916912928**, SHA
+main#126, também em execução diagnóstica. Preservar ambos e analisar artefatos.
+A worker recria4streams/writers sem Free; não anunciar memória limitada nela.
 
-Branch `test/reference-normal-constructor-endurance`, worktree
-`AntiPessimizerV2-reference-normal-endurance`, baseada na main#129. Nova revisão
-identificou quatro objetos stream/writer recriados por Worker sem Free ao
-retornar. Capturar EReadError no Delphi não isola essa outra duração de vida.
-Preservar longo47916912928 como diagnóstico, não anunciar estabilidade nele.
+Branch `fix/protect-data-across-selected-entry-patches`, worktree
+`AntiPessimizerV2-selected-data-ranges`, baseada na main#130. Corrige referências
+estáticas RIP/absolutas que podem ler/gravar bytes alterados na entrada de OUTRO
+procedimento da mesma seleção. A prova anterior só protegia origem/clone do
+procedimento corrente. Mantém a seleção para essa prova mesmo quando handlers/
+tabelas desabilitam tail transfers. LEA/NOP e literais de ponteiro não são reads.
 
-Acrescenta cenário `constructor-normal`: duas chamadas válidas por par ao
-construtor real com buffer do chamador/DL=0. Confere retorno/campos, zera buffer
-entre chamadas, sem Worker repetida/nil-fault ou destructor adivinhado. Aguarda
-thread original e fecha cliente de pipe antes do baseline. Mesma cadência30/s,
-Nsegundos =>calls=returns=10+30*N, unwind/caught/typed=0; memória/handles/CPU
-brutos separados. Default smoke `all` executa os3; `both` mantém2anteriores.
-Workflow default constructor-normal, mantendo outros diagnósticos selecionáveis.
-Local cross-vet/build Go, MinGW-Werror, parser PowerShell/YAML passaram. Exigir
-CI real e analisar longo depois de aprovado; sem alegar certificação10.4.
+Como o endereço/extent dos outros clones não é argumento desse planner, protege
+conservadoramente28bytes por entrada (jump14+até14para fechar instrução x64).
+Pode recusar acesso após um patch particular menor; não alegar precisão de
+extent desconhecido. Testes cobrem loads/stores RIP/moffs sobASLR, interseção/
+adjacência, ponteiros LEA/MOV permitidos e UHANDLER que limpa mapa de tails.
+Race x64/corpus e cross-vet/build passaram. Exigir CI no SHA exato antes do merge.
 
 ## Scopes Delphi herdados com padding conferido
 
@@ -193,3 +194,10 @@ checks do novo SHA; não reaproveitar os checks do head anterior.
 owner47920046259/47920034578); run licenciado47920034484/job146980237553 está
 queued sem runner/steps. Run anterior47902901894 cancelado sem execução real.
 Sincronizar #61 uma vez após main final e conferir de novo; não integrar draft.
+
+
+#130 confirmou em Windows o caso válido do construtor:190 calls/returns incluindo
+warmup (N6), zero unwinds/caught/typed; todos3 cenários curtos continuam exigidos.
+#61 ainda head2708ac1 com checks públicos aprovados; aceitação licenciada
+47920034484/job146980237553 sem runner/steps. Sincronizar com main final sem
+cancelar job licenciado real e manter draft sem certificação10.4.

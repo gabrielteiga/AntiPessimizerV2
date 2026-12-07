@@ -5,7 +5,10 @@ import "golang.org/x/arch/x86/x86asm"
 // Static memory operands must retain their entire span, not just their first byte.
 // LEA computes an address and NOP does not dereference its encoded operand;
 // preserve their existing point-address policy without inventing a memory read.
-type ripRange struct{ begin, end uint64 }
+type ripRange struct {
+	begin, end  uint64
+	addressOnly bool
+}
 
 func checkedStaticMemoryRange(inst x86asm.Inst, target uint64) (ripRange, bool) {
 	width := inst.MemBytes
@@ -24,7 +27,7 @@ func checkedStaticMemoryRange(inst x86asm.Inst, target uint64) (ripRange, bool) 
 	if width <= 0 || target >= maxUserAddress || uint64(width) > maxUserAddress-target {
 		return ripRange{}, false
 	}
-	return ripRange{target, target + uint64(width)}, true
+	return ripRange{target, target + uint64(width), inst.Op == x86asm.LEA || inst.Op == x86asm.NOP}, true
 }
 
 func (r ripRange) overlaps(begin, end uint64) bool { return r.begin < end && begin < r.end }
