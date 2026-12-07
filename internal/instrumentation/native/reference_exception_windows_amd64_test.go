@@ -58,8 +58,8 @@ func TestReferenceDelphiPaddedInheritedScopeChains(t *testing.T) {
 }
 
 type referenceExceptionOptions struct {
-	typed, nested, inherited, cost, padded bool
-	enduranceSeconds                       int
+	typed, nested, inherited, cost, padded, normalOnly bool
+	enduranceSeconds                                   int
 }
 type referenceResourceSample struct {
 	QPC             uint64 `json:"qpc"`
@@ -104,12 +104,17 @@ func TestReferenceDelphiTypedInstrumentedEndurance(t *testing.T) {
 	referenceDelphiExceptionCase(t, referenceExceptionOptions{typed: true, enduranceSeconds: referenceEnduranceSeconds(t)})
 }
 
+func TestReferenceDelphiNormalConstructorEndurance(t *testing.T) {
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{normalOnly: true, enduranceSeconds: referenceEnduranceSeconds(t)})
+}
+
 func TestReferenceDelphiPairedInstrumentedCost(t *testing.T) {
 	referenceDelphiExceptionCase(t, referenceExceptionOptions{cost: true})
 }
 func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOptions) {
 	typed, nested, inherited, cost := options.typed, options.nested, options.inherited, options.cost
 	padded := options.padded
+	normalOnly := options.normalOnly
 	endurance := options.enduranceSeconds
 	rva, size, style := uint32(0xa930), uint32(155), uint32(2)
 	returns, unwinds, caught, code, typedExceptions := uint32(100), uint32(100), uint32(104), uint32(0x0eedfade), uint32(0)
@@ -132,6 +137,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		baselinePairs, instrumentedPairs = 4+n*15, 5+n*15
 		if typed {
 			returns, unwinds, caught, typedExceptions = entries, 0, 0, 9+n*30
+		}
+		if normalOnly {
+			returns, unwinds, caught, code = entries, 0, 0, 0
 		}
 	}
 	path := os.Getenv("AP_REFERENCE_DELPHI_DLL")
@@ -189,6 +197,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		mode := "endurance"
 		if typed {
 			mode = "worker-endurance"
+		}
+		if normalOnly {
+			mode = "normal-endurance"
 		}
 		child.Args = append(child.Args, mode, strconv.Itoa(endurance))
 	} else if typed {
@@ -445,7 +456,7 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		t.Fatal("unexpected cost measurements in ordinary reference case")
 	}
 	if endurance > 0 {
-		validateReferenceEndurance(t, report.Endurance, endurance, snapshot.Frequency, typed)
+		validateReferenceEndurance(t, report.Endurance, endurance, snapshot.Frequency, typed, normalOnly)
 	} else if report.Endurance != nil {
 		t.Fatal("unexpected endurance measurements")
 	}
@@ -462,6 +473,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-endurance.json")
 			if typed {
 				output = filepath.Join(filepath.Dir(output), "reference-delphi-endurance-worker.json")
+			}
+			if normalOnly {
+				output = filepath.Join(filepath.Dir(output), "reference-delphi-endurance-normal.json")
 			}
 		}
 		if inherited {
@@ -517,6 +531,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			if typed {
 				name = "reference-delphi-endurance-worker-metrics.ndjson"
 			}
+			if normalOnly {
+				name = "reference-delphi-endurance-normal-metrics.ndjson"
+			}
 		}
 		if err := os.WriteFile(filepath.Join(filepath.Dir(output), name), metrics.Bytes(), 0600); err != nil {
 			t.Fatal(err)
@@ -559,11 +576,14 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	t.Logf("original Delphi EH/UH: %d baseline pairs, %d instrumented normal/fault pairs, original handler capture/resume/reraise, %d entry probes and %d returns", report.BaselinePairs, report.InstrumentedPairs, report.Entries, report.Returns)
 }
 
-func validateReferenceEndurance(t *testing.T, report *referenceEnduranceReport, seconds int, frequency uint64, typed bool) {
+func validateReferenceEndurance(t *testing.T, report *referenceEnduranceReport, seconds int, frequency uint64, typed, normalOnly bool) {
 	t.Helper()
 	workload := "constructor"
 	if typed {
 		workload = "typed-worker"
+	}
+	if normalOnly {
+		workload = "constructor-normal"
 	}
 	if report == nil || report.Workload != workload || report.Seconds != uint32(seconds) || report.ClockHz != frequency || report.AffinityMask == 0 || report.AffinityMask&(report.AffinityMask-1) != 0 || report.WarmupPairs != 5 || report.CallsPerSecond != 30 || !report.ResidentBaseline || len(report.Modes) != 2 {
 		t.Fatal("invalid Delphi reference endurance protocol", report)
