@@ -220,3 +220,20 @@ aprovados; run licenciado 46655805394 foi cancelado sem runner/steps após fila.
 Reconsultar/sincronizar só após main final. Não integrar draft sem aceitação.
 Fuzzings da sessão anterior não tiveram resultado final recuperado nesta
 retomada; não anunciá-los como aprovados sem uma execução verificável.
+
+## Comparação diferencial nativa gerada
+
+#125 integrado em `08505e1825bca18c6ee5b2113ee1978725ff73e3`, árvore
+`4b4dbf3cfd735ade1c7c170d896fc35d18582739`, igual ao head aprovado
+`aeacf52f61b1ee710cc878388e888f60b5b9605a`. Cinco checks aprovados no head;
+conferir CI pós-merge e lançar longo `typed-worker` nessa main aprovada.
+
+Worktree `AntiPessimizerV2-native-differential`, branch
+`test/generated-native-leaf-comparison`: 64 programas determinísticos inteiros
+ou SSE2, cada um com 64 vetores, comparam resultado de corpo original e clone
+com modelo independente em Go. Exercitam seis argumentos (dois na pilha),
+imediatos com sinal, carry, branches condicionais, rotações, constantes RIP e
+arredondamento binary64. Callback de stress clobbera GPR/XMM voláteis e altera
+MXCSR deliberadamente; probes devem preservar os resultados. São casos gerados,
+não código emitido por Delphi nem certificação 10.4. Teste portátil exige planos
+para as 64 sementes; execução efetiva é Windows e precisa de CI no SHA exato.
