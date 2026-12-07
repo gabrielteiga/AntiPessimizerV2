@@ -39,36 +39,36 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main e trabalho pendente
 
-Main: **#126**, `8a82ad70224e4f3bd55ea958dc874cbc333c24a0`, árvore
-`4d42859954eed8ed36bef1db41cdd24f5e564c38`, igual ao head aprovado
-`9e28e9fe47d81a8698381ac7c1ae33e3f555bd8a`. Todos os cinco checks no head
-passaram (Go 47903298626, owner 47903298877/47903284267). Pós-merge Go
-47916863411 em execução; owner 47916863553 aprovado. Reconsultar antes do merge
-seguinte. #125 teve tentativas antigas com erro interno/filas sem jobs; não
-confundir esse estado antigo com resultado da main atual. Preservar entregas.
+Main: **#127**, `96a8181393d3c68c430c12a417f03280ae174886`, árvore
+`7334cccec47b60d18f0cecf43ed10aeaaa02a7be`, igual ao head aprovado
+`0ad9824210b15627048c75134c693a2e53bd97e0`. Cinco checks do head aprovados:
+Go47917662400, owner47917662149/47917560707. Pós-merge Go47918614453 em execução;
+owner47918614281 aprovado. #126 pós-merge Go47916863411/owner47916863553 aprovados.
+Preservar entregas. Corpus atual 8651/8777, mais113 tiny e523 scopes Delphi;
+as cinco bit strings reais sem prova continuam recusadas.
 
-A validação de spans RIP/absolutos completos está integrada. Moffs64 é conferido
-após DIR64/ASLR; referências adjacentes, LEA da própria entrada e falha absoluta
-nula preservadas. Corpus atual 8651/8777, mais 113 tiny e 523 scopes Delphi.
-Cinco bit strings sem prova seguem recusadas: 78b0,38f70,3db00,14fe60,172010.
+#126: spans RIP/absolutos completos, moffs64 após ASLR, adjacência e identidade
+LEA/falhas preservadas; 4096 comparações geradas Windows. #127: AND imediatamente
+anterior limita índice BT/BTS/BTR/BTC ao mesmo word em todos os caminhos; testa
+carry e memória original/clone em 16/32/64 bits. Não liberar índices arbitrários.
 
-## Prova de índices de bits limitados
+## Scopes Delphi herdados com padding conferido
 
-Branch `feat/prove-bounded-rip-bit-indices`, worktree
-`/workspace/work/AntiPessimizerV2-bounded-bit-index`, criada da main #126.
-Acrescenta suporte a BT/BTS/BTR/BTC estáticos com índice em registrador quando
-AND imediatamente anterior mascara o mesmo registrador a 0..wordbits-1 e
-nenhum branch entra no acesso sem passar pelo AND. Tamanhos 16/32/64 bits;
-mascaras negativas/grandes, outro registrador, escrita intermediária e bypass
-permanecem recusados. Prova usa cópia do operando, sem alterar instrução emitida.
+Branch `feat/reviewed-delphi-padding-chains`, worktree
+`/workspace/work/AntiPessimizerV2-delphi-padding`, baseada na main #127.
+Amplia scopes Delphi catch-all/finally/tipados para padding NOP/INT3 inalcançável
+até16 bytes, com mesma validação de branches/scopes já usada para CRT. Saves
+locais Delphi continuam recusados. Exige APHOOKK; não mudar o protocolo nativo.
 
-Testes Windows comparam carry e memória de original/clone nos quatro opcodes,
-três larguras, índices zero/limites/all-ones, restaurando o pool entre chamadas.
-O corpus gerado de 64 programas x64 vetores inclui BT RIP limitado e consumo do
-carry por ADC sob helpers que clobberam estado volátil/MXCSR. Race x64 com corpus
-fixado e vet/cross-build Windows locais passaram. A CI Windows efetiva do novo
-SHA ainda precisa aprovar. As cinco rotinas reais não ganham aceitação sem prova;
-a contagem do corpus continua 8651. Essa entrega não certifica Delphi 10.4.
+As duas fixtures derivadas NÃO alteram bytes executáveis: construtor a930
+split99 exclui o NOP offset98; worker191700 split538 exclui NOP537. Ambos vêm
+imediatamente após JMP e antes do destino original do handler/scopes. São
+metadados derivados, não emissão de compiler. Preservar scopes e fingerprint.
+Testes portáveis conferem bytes e recusam fallthrough, branch ou scope no gap.
+Windows compara catch/reraise, EReadError capturada por Exception e busca com
+quatro frames reentrantes, contagens e ticks Go exatos. Resultados/proveniência
+separados `reference-delphi-chain-padded-*` (já incluídos no wildcard de upload),
+com SHA derivado, código intacto e byte excluído explícitos. CI nova obrigatória.
 
 ## Endurance e posse da exceção
 
@@ -136,8 +136,8 @@ Não declarar encerramento desses gates com ensaios da DLL de outra versão.
 
 Unwind v1, cleanup UHANDLER-only, scopes CRT/Delphi conferidos e saves locais
 GPR/XMM/FAR já existem. APHOOKK cobre gaps inacessíveis NOP/INT3 até 16 bytes
-com CRT/cleanup. Delphi só cadeias contíguas sem saves locais; gaps/saves Delphi
-continuam recusados. MOV DIR64 só operandos completos e ponteiros para a imagem;
+com CRT/cleanup. Delphi aceita padding inalcançável conferido até16 bytes nas cadeias sem
+saves locais; ações locais Delphi continuam recusadas. MOV DIR64 só operandos completos e ponteiros para a imagem;
 moffs64 só 48 A1/A3. Tails indiretas são estáticas, selecionadas e voláteis.
 Ainda recusados: helpers originais que alteram RSP/retorno, restauração não local
 eaf0, thunk eb60, Move AVX98c0, handler central d7a0 e extensão com dados24722

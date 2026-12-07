@@ -20,13 +20,13 @@ $env:AP_REFERENCE_DELPHI_REPORT = Join-Path $Output 'reference-delphi.json'
 $env:AP_REFERENCE_DELPHI_EXCEPTION_REPORT = Join-Path $Output 'reference-delphi-exceptions.json'
 $env:AP_REFERENCE_DELPHI_ENDURANCE_SECONDS = $EnduranceSeconds
 try {
-    go test -v -count=1 -timeout=45s ./internal/instrumentation/x64 -run '^TestReferenceDelphi(ReviewedRoutinesPreserveNativeResults|StaticPlanCoverage|InheritedScopeChainsPreserveCode)$'
+    go test -v -count=1 -timeout=45s ./internal/instrumentation/x64 -run '^TestReferenceDelphi(ReviewedRoutinesPreserveNativeResults|StaticPlanCoverage|InheritedScopeChainsPreserveCode|PaddedInheritedScopesPreserveCode)$'
     if ($LASTEXITCODE -ne 0) { throw 'Reviewed original Delphi routines changed results after relocation' }
     go test -v -count=1 -timeout=45s ./internal/instrumentation/native -run '^TestReferenceDelphiExceptionHandlerPreservesCatchAndReraise$'
     if ($LASTEXITCODE -ne 0) { throw 'Original Delphi handler, native events or Go accounting changed behavior' }
     go test -v -count=1 -timeout=45s ./internal/instrumentation/native -run '^TestReferenceDelphiNestedExceptionSearchPreservesReentrantFrames$'
     if ($LASTEXITCODE -ne 0) { throw 'Nested Delphi exceptions changed physical frames or recursive timing' }
-    go test -v -count=1 -timeout=60s ./internal/instrumentation/native -run '^TestReferenceDelphiInheritedScopeChains$'
+    go test -v -count=1 -timeout=60s ./internal/instrumentation/native -run '^TestReferenceDelphi(PaddedInheritedScopeChains|InheritedScopeChains)$'
     if ($LASTEXITCODE -ne 0) { throw 'Derived inherited metadata changed real Delphi exception behavior' }
     go test -v -count=1 -timeout=45s ./internal/instrumentation/native -run '^TestReferenceDelphiPairedInstrumentedCost$'
     if ($LASTEXITCODE -ne 0) { throw 'Paired cost comparison changed real Delphi results or counts' }
