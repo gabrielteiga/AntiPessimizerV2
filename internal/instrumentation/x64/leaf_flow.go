@@ -233,7 +233,7 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 		}
 	}
 	out := leafBody{tailTargets: tailTargets, code: make([]byte, total), overwrite: overwrite, exitRVA: uint32((512 + total + 15) &^ 15)}
-	for _, d := range instructions {
+	for index, d := range instructions {
 		dst := out.code[d.relocated : d.relocated+d.length]
 		if d.kind == 1 {
 			if restoreRDI {
@@ -333,7 +333,7 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 						if d.inst.AddrSize == 32 {
 							target = uint64(uint32(arg.Disp))
 						}
-						span, valid := checkedStaticMemoryRange(d.inst, target)
+						span, valid := checkedBodyMemoryRange(instructions, index, target)
 						if !valid || span.overlaps(source, source+uint64(len(code))) {
 							return fail("absolute memory overlaps source or escapes user space")
 						}
@@ -349,7 +349,7 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 				// The CPU sign extends the encoded displacement in RIP mode.
 				disp := int64(int32(binary.LittleEndian.Uint32(code[d.offset+d.inst.PCRelOff:])))
 				target, ok := address(source+uint64(d.offset+d.inst.Len), disp)
-				span, valid := checkedStaticMemoryRange(d.inst, target)
+				span, valid := checkedBodyMemoryRange(instructions, index, target)
 				if !ok || target == 0 || !valid {
 					return fail("invalid RIP target")
 				}

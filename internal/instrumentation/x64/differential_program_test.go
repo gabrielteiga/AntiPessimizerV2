@@ -41,7 +41,7 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 		code = append(code, 0x48, 0x03, 0x44, 0x24, 40, 0x48, 0x33, 0x44, 0x24, 48)
 	}
 	for i, count := 0, 8+random.Intn(17); i < count; i++ {
-		op := differentialOperation{kind: random.Intn(9), immediate: random.Uint32(), constant: random.Uint64()}
+		op := differentialOperation{kind: random.Intn(10), immediate: random.Uint32(), constant: random.Uint64()}
 		if floating {
 			op.kind %= 3
 			values := []float64{0.1, 0.25, 0.75, 1.25, 1.5, 3.1}
@@ -76,6 +76,10 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 				code = append(code, 0x48, 0x83, 0xd0, 0) // ADC RAX,0 consumes carry
 			case 8:
 				readConstant([]byte{0x48, 0x33, 0x05}, op.constant)
+			case 9:
+				code = append(code, 0x48, 0x89, 0xc1, 0x48, 0x83, 0xe1, 63) // MOV RCX,RAX; AND RCX,63
+				readConstant([]byte{0x48, 0x0f, 0xa3, 0x0d}, op.constant)   // BT [RIP+pool],RCX
+				code = append(code, 0x48, 0x83, 0xd0, 0)                    // ADC RAX,0 consumes the selected bit
 			}
 		}
 		ops = append(ops, op)
@@ -126,6 +130,8 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 				value += carry
 			case 8:
 				value ^= op.constant
+			case 9:
+				value += (op.constant >> (value & 63)) & 1
 			}
 		}
 		return value

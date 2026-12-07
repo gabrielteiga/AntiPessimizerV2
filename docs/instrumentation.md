@@ -1318,3 +1318,16 @@ thread-relative e seguem sua validação existente. Um acesso absoluto nulo
 continua representando a falha original; não se confunde com intervalo que
 ultrapassa o espaço suportado. Registradores de endereço fornecidos pela
 aplicação não são tratados como endereços estáticos comprováveis.
+
+
+### Índices de bits limitados por máscara
+
+Acesso estático BT/BTS/BTR/BTC de 16, 32 ou 64 bits também aceita índice em
+registrador quando a instrução imediatamente anterior é AND do mesmo registrador
+com máscara não negativa menor que a largura em bits. Todos os branches internos
+são examinados: nenhum pode chegar diretamente ao acesso e ignorar a máscara.
+Branches que chegam ao próprio AND são permitidos. Essa prova limita o acesso
+inteiro a um word e mantém a validação de interseção de spans; não libera bit
+strings arbitrárias nem assume limites a partir dos valores típicos da aplicação.
+Os testes Windows comparam carry e alterações de memória entre origem e clone,
+e a comparação gerada acrescenta leitura limitada por BT seguida de ADC.

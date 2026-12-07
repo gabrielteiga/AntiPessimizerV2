@@ -39,46 +39,36 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main e trabalho pendente
 
-Main: **#125**, `08505e1825bca18c6ee5b2113ee1978725ff73e3`, árvore
-`4b4dbf3cfd735ade1c7c170d896fc35d18582739`, igual ao head aprovado
-`aeacf52f61b1ee710cc878388e888f60b5b9605a`. Cinco checks do head aprovados.
-Pós-merge Go **47900364854** teve startup_failure antes de jobs e foi repetido;
-owner **47900207830** aguardava execução. Reconsultar; não anunciar sucesso.
-#124 pós-merge Go 46655576175 / owner 46655576451 e #123 pós-merge
-Go 46652577834 / owner 46652578373 aprovados. Não reaplicar entregas.
+Main: **#126**, `8a82ad70224e4f3bd55ea958dc874cbc333c24a0`, árvore
+`4d42859954eed8ed36bef1db41cdd24f5e564c38`, igual ao head aprovado
+`9e28e9fe47d81a8698381ac7c1ae33e3f555bd8a`. Todos os cinco checks no head
+passaram (Go 47903298626, owner 47903298877/47903284267). Pós-merge Go
+47916863411 em execução; owner 47916863553 aprovado. Reconsultar antes do merge
+seguinte. #125 teve tentativas antigas com erro interno/filas sem jobs; não
+confundir esse estado antigo com resultado da main atual. Preservar entregas.
 
-**#126 aberto**, branch `test/generated-native-leaf-comparison`, worktree
-`/workspace/work/AntiPessimizerV2-native-differential`. Incorpora main #125.
-Último head publicado antes desta atualização documental:
-`6a5fce31a0964066568d78421c46cfcde7d0c070`; consultar head atual no remoto.
+A validação de spans RIP/absolutos completos está integrada. Moffs64 é conferido
+após DIR64/ASLR; referências adjacentes, LEA da própria entrada e falha absoluta
+nula preservadas. Corpus atual 8651/8777, mais 113 tiny e 523 scopes Delphi.
+Cinco bit strings sem prova seguem recusadas: 78b0,38f70,3db00,14fe60,172010.
 
-- Corrige intervalos RIP e absolutos sem base/índice: largura inteira de
-  loads/stores, interseção parcial com origem/clone/trampoline e limite do espaço
-  de usuário. Moffs64 é conferido depois de DIR64/ASLR. LEA/NOP mantêm política
-  pontual; LEA RIP da própria entrada é permitido no full-function. Acesso
-  absoluto nulo mantém sua falha original. GS/FS segue regra thread-relative.
-- BT/BTS/BTR/BTC RIP com índice em registrador acessam bit strings, não apenas
-  um word. Recusados até provar limites. Regressões reproduziram 34 aceitações
-  sobrepostas e oito bit strings antes da correção RIP; novos casos cobrem
-  operandos absolutos, adjacência, limite de usuário e imutabilidade da origem.
-- Cinco rotinas da DLL fixada perderam aceitação sem prova: RVAs 78b0, 38f70,
-  3db00, 14fe60, 172010. Na branch: **8651/8777**, 113 tiny selecionados,
-  523 scopes Delphi. Main ainda tem 8656 até integrar #126. Os cinco casos
-  estão fixados explicitamente no teste estático. Não aumentar cobertura
-  retirando a validação; isso não afirma defeito no código Delphi original.
-- 64 programas determinísticos inteiros/SSE2 × 64 vetores comparam corpo
-  original e clone com modelo Go independente: seis argumentos, dois na pilha,
-  carry, rotações, branches, constantes RIP e arredondamento binary64. Callback
-  de stress clobbera GPR/XMM voláteis e altera MXCSR deliberadamente. Execução
-  real depende de Windows CI; não é código emitido por Delphi.
-- Race x64 com corpus fixado, vet/cross-build Windows aprovados após extensão
-  absoluta. FuzzNativeFunctionPlan (528073 execs) e FuzzPreparedImagePlan
-  (128 execs), 45 s cada, encerraram PASS antes da extensão absoluta.
-- Heads anteriores de #126: Go 47900755254 e owner 47900749105/47900843117/
-  47901073006 tiveram startup_failure sem jobs. Página de Actions informou
-  erro interno inesperado; rerun Go respondeu 403 cannot be retried. Não houve
-  falha de teste executado nem motivo para alterar YAML/gates. Conferir novo
-  SHA; integrar somente com todos os checks, comparar árvore e conferir main.
+## Prova de índices de bits limitados
+
+Branch `feat/prove-bounded-rip-bit-indices`, worktree
+`/workspace/work/AntiPessimizerV2-bounded-bit-index`, criada da main #126.
+Acrescenta suporte a BT/BTS/BTR/BTC estáticos com índice em registrador quando
+AND imediatamente anterior mascara o mesmo registrador a 0..wordbits-1 e
+nenhum branch entra no acesso sem passar pelo AND. Tamanhos 16/32/64 bits;
+mascaras negativas/grandes, outro registrador, escrita intermediária e bypass
+permanecem recusados. Prova usa cópia do operando, sem alterar instrução emitida.
+
+Testes Windows comparam carry e memória de original/clone nos quatro opcodes,
+três larguras, índices zero/limites/all-ones, restaurando o pool entre chamadas.
+O corpus gerado de 64 programas x64 vetores inclui BT RIP limitado e consumo do
+carry por ADC sob helpers que clobberam estado volátil/MXCSR. Race x64 com corpus
+fixado e vet/cross-build Windows locais passaram. A CI Windows efetiva do novo
+SHA ainda precisa aprovar. As cinco rotinas reais não ganham aceitação sem prova;
+a contagem do corpus continua 8651. Essa entrega não certifica Delphi 10.4.
 
 ## Endurance e posse da exceção
 
@@ -96,8 +86,9 @@ pelo profiler. Não chamar destructors/DoneExcept em RVA adivinhado. #125 preser
 esse diagnóstico e adiciona worker real RVA191700, cuja EReadError é capturada
 por Exception dentro do Delphi, com artefatos e identidade separados.
 
-Novo longo **47900258308**, SHA main #125, solicitado com
-`seconds_per_mode=3600`, `workload=typed-worker`: aguardava execução. Não cancelar
+Novo longo **47916912928**, SHA main #126, solicitado com
+`seconds_per_mode=3600`, `workload=typed-worker`: em execução real no Windows
+(job 146969203525). A tentativa anterior 47900258308 não iniciou jobs. Não cancelar
 por ser longo nem declarar resultado antes de ler artefatos. Worker instrumentada:
 calls=returns=`10+30*N`, unwind/caught C zero; VEH observa `9+30*N` EReadError
 nos dois modos/aquecimentos. Smoke comum executa ambos os workloads, 6 s/modo.
@@ -119,7 +110,9 @@ Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`, head
 Descrição do PR atualizada. O head anterior 54c9d45 tinha cinco checks públicos
 aprovados (Go 46655822124); run licenciado **46655805394** foi cancelado em
 02/12 sem runner/steps. Nenhuma execução licenciada estava ativa antes do push.
-Consultar novos runs/checks. Sincronizar novamente se #126 for integrado.
+Checks públicos deste head passaram (Go47902939097, owner47902939103/47902901933).
+Run licenciado47902901894/job146920220228 aguarda runner sem passos. Sincronizar
+novamente com main #126 e próximas entregas após suas CIs, num push consolidado.
 
 Exige `[self-hosted, windows, x64, delphi-10-4]`, RAD Studio/dcc64 34.0,
 MSBuild e MinGW. Ambiente Cloud sem conexão/segredo desse runner. Inventário

@@ -28,3 +28,29 @@ func checkedStaticMemoryRange(inst x86asm.Inst, target uint64) (ripRange, bool) 
 }
 
 func (r ripRange) overlaps(begin, end uint64) bool { return r.begin < end && begin < r.end }
+
+// Prove a register-indexed bit access stays in one word only when the
+// immediately preceding AND masks that exact register on every incoming path.
+// External entries into procedure interiors remain forbidden by the installer.
+func checkedBodyMemoryRange(instructions []leafInstruction, index int, target uint64) (ripRange, bool) {
+	inst := instructions[index].inst
+	switch inst.Op {
+	case x86asm.BT, x86asm.BTS, x86asm.BTR, x86asm.BTC:
+		reg, dynamic := inst.Args[1].(x86asm.Reg)
+		if dynamic && index > 0 {
+			previous, current := instructions[index-1], instructions[index]
+			mask, constant := previous.inst.Args[1].(x86asm.Imm)
+			bounded := previous.kind == 0 && previous.inst.Op == x86asm.AND && previous.inst.Args[0] == reg && constant && mask >= 0 && int64(mask) < int64(inst.MemBytes)*8 && previous.offset+previous.inst.Len == current.offset
+			for _, branch := range instructions {
+				if (branch.kind == 2 || branch.kind == 3) && branch.target == current.offset {
+					bounded = false
+					break
+				}
+			}
+			if bounded {
+				inst.Args[1] = x86asm.Imm(0)
+			} // proof-only copy; emitted bytes retain the register
+		}
+	}
+	return checkedStaticMemoryRange(inst, target)
+}
