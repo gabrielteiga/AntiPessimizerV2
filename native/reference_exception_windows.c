@@ -236,10 +236,10 @@ static void *allocate_near(unsigned char *image){
 }
 int wmain(int argc,wchar_t **argv){
  if(argc<4 || argc>6)return 2;
- worker_mode=argc==5 && !wcscmp(argv[4],L"worker");
+ worker_mode=(argc==5 && !wcscmp(argv[4],L"worker")) || (argc==6 && !wcscmp(argv[4],L"worker-endurance"));
  nested_mode=argc==5 && !wcscmp(argv[4],L"nested");
  cost_mode=argc==5 && !wcscmp(argv[4],L"cost");
- endurance_mode=argc==6 && !wcscmp(argv[4],L"endurance");
+ endurance_mode=argc==6 && (!wcscmp(argv[4],L"endurance") || !wcscmp(argv[4],L"worker-endurance"));
  if(argc>=5 && !worker_mode && !nested_mode && !cost_mode && !endurance_mode)return 2;
  if(endurance_mode){wchar_t *end=NULL;unsigned long seconds=wcstoul(argv[5],&end,10);if(!argv[5][0]||!end||*end||seconds<6||seconds>7200)return 2;endurance_seconds=(unsigned)seconds;}
  DWORD_PTR old_affinity=0;
@@ -359,7 +359,7 @@ int wmain(int argc,wchar_t **argv){
  reference_flush=capture_flush.flush;
  reference_target=(uintptr_t)memory;
  fprintf(stderr,"cloned Delphi: %s\n",worker_mode?"typed Exception catch, normal return and Go metrics":"original handler, capture/resume/reraise and cleanup");
- if(!(endurance_mode?reference_endurance((uintptr_t)(image+source_rva),(uintptr_t)memory):cost_mode?reference_cost((uintptr_t)(image+source_rva),(uintptr_t)memory):pairs(100)) || bad || (worker_mode?(caught!=0 || typed_exceptions!=104):caught!=(endurance_mode?(LONG)(9+endurance_seconds*30):cost_mode?209:nested_mode?416:104))){fprintf(stderr,"clone failed caught=%ld code=%lx bad=%ld\n",caught,observed_exception,bad);return 12;}
+ if(!(endurance_mode?reference_endurance((uintptr_t)(image+source_rva),(uintptr_t)memory):cost_mode?reference_cost((uintptr_t)(image+source_rva),(uintptr_t)memory):pairs(100)) || bad || (worker_mode?(caught!=0 || typed_exceptions!=(endurance_mode?(LONG)(9+endurance_seconds*30):104)):caught!=(endurance_mode?(LONG)(9+endurance_seconds*30):cost_mode?209:nested_mode?416:104))){fprintf(stderr,"clone failed caught=%ld code=%lx bad=%ld\n",caught,observed_exception,bad);return 12;}
  if(sender){
   DWORD status=1;
   command_stop=TRUE;
@@ -368,7 +368,7 @@ int wmain(int argc,wchar_t **argv){
   CloseHandle(sender);CloseHandle(command_ready);CloseHandle(command_done);
  }
  uint32_t entries=0,returns=0,unwinds=0;
- if(!capture_finish.finish(&entries,&returns,&unwinds) || entries!=(endurance_mode?10u+endurance_seconds*30:cost_mode?210u:nested_mode?800u:200u) || returns!=(endurance_mode?5u+endurance_seconds*15:cost_mode?105u:worker_mode?200u:nested_mode?400u:100u) || unwinds!=(endurance_mode?5u+endurance_seconds*15:cost_mode?105u:worker_mode?0u:nested_mode?400u:100u) || (nested_mode && max_nested_depth!=3)){fprintf(stderr,"native capture incomplete enter=%u return=%u unwind=%u\n",entries,returns,unwinds);return 17;}
+ if(!capture_finish.finish(&entries,&returns,&unwinds) || entries!=(endurance_mode?10u+endurance_seconds*30:cost_mode?210u:nested_mode?800u:200u) || returns!=(endurance_mode?(worker_mode?10u+endurance_seconds*30:5u+endurance_seconds*15):cost_mode?105u:worker_mode?200u:nested_mode?400u:100u) || unwinds!=(endurance_mode?(worker_mode?0u:5u+endurance_seconds*15):cost_mode?105u:worker_mode?0u:nested_mode?400u:100u) || (nested_mode && max_nested_depth!=3)){fprintf(stderr,"native capture incomplete enter=%u return=%u unwind=%u\n",entries,returns,unwinds);return 17;}
  if((!worker_mode && observed_exception!=0x0eedfadeu) || memcmp(original,image+source_rva,source_size))return 15;
  if(!RtlDeleteFunctionTable(functions)||!VirtualFree(memory,0,MEM_RELEASE))return 13;
  printf("{\"baseline_pairs\":%u,\"instrumented_pairs\":%u,\"entries\":%u,\"returns\":%u,\"unwinds\":%u,\"caught\":%ld,\"exception_code\":%lu,\"typed_exceptions\":%ld,\"nested_filter_depth\":%u",endurance_mode?4u+endurance_seconds*15:cost_mode?104u:4u,endurance_mode?5u+endurance_seconds*15:cost_mode?105u:100u,entries,returns,unwinds,caught,observed_exception,typed_exceptions,max_nested_depth);
@@ -378,7 +378,7 @@ int wmain(int argc,wchar_t **argv){
   printf("]}");
  }
  if(endurance_mode){
-  printf(",\"endurance\":{\"seconds_per_mode\":%u,\"clock_hz\":%llu,\"affinity_mask\":%llu,\"warmup_pairs\":5,\"calls_per_second\":30,\"adapter_resident_in_baseline\":true,\"modes\":[",endurance_seconds,(unsigned long long)cost_frequency,(unsigned long long)cost_affinity);
+  printf(",\"endurance\":{\"workload\":\"%s\",\"seconds_per_mode\":%u,\"clock_hz\":%llu,\"affinity_mask\":%llu,\"warmup_pairs\":5,\"calls_per_second\":30,\"adapter_resident_in_baseline\":true,\"modes\":[",worker_mode?"typed-worker":"constructor",endurance_seconds,(unsigned long long)cost_frequency,(unsigned long long)cost_affinity);
   for(unsigned mode=0;mode<2;mode++){
    printf("%s{\"instrumented\":%s,\"samples\":[",mode?",":"",mode?"true":"false");
    for(unsigned i=0;i<=endurance_seconds;i++){ReferenceResourceSample *sample=&resource_samples[mode][i];

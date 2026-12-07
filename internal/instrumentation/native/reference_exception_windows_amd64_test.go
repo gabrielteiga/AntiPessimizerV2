@@ -60,6 +60,7 @@ type referenceResourceSample struct {
 	Handles         uint64 `json:"handles"`
 }
 type referenceEnduranceReport struct {
+	Workload         string `json:"workload"`
 	Seconds          uint32 `json:"seconds_per_mode"`
 	ClockHz          uint64 `json:"clock_hz"`
 	AffinityMask     uint64 `json:"affinity_mask"`
@@ -72,7 +73,8 @@ type referenceEnduranceReport struct {
 	} `json:"modes"`
 }
 
-func TestReferenceDelphiInstrumentedEndurance(t *testing.T) {
+func referenceEnduranceSeconds(t *testing.T) int {
+	t.Helper()
 	seconds := 6
 	if value := os.Getenv("AP_REFERENCE_DELPHI_ENDURANCE_SECONDS"); value != "" {
 		var err error
@@ -81,7 +83,13 @@ func TestReferenceDelphiInstrumentedEndurance(t *testing.T) {
 			t.Fatal("reference endurance duration must be 6..7200 seconds")
 		}
 	}
-	referenceDelphiExceptionCase(t, referenceExceptionOptions{enduranceSeconds: seconds})
+	return seconds
+}
+func TestReferenceDelphiInstrumentedEndurance(t *testing.T) {
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{enduranceSeconds: referenceEnduranceSeconds(t)})
+}
+func TestReferenceDelphiTypedInstrumentedEndurance(t *testing.T) {
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{typed: true, enduranceSeconds: referenceEnduranceSeconds(t)})
 }
 
 func TestReferenceDelphiPairedInstrumentedCost(t *testing.T) {
@@ -109,6 +117,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		n := uint32(endurance)
 		entries, returns, unwinds, caught = 10+n*30, 5+n*15, 5+n*15, 9+n*30
 		baselinePairs, instrumentedPairs = 4+n*15, 5+n*15
+		if typed {
+			returns, unwinds, caught, typedExceptions = entries, 0, 0, 9+n*30
+		}
 	}
 	path := os.Getenv("AP_REFERENCE_DELPHI_DLL")
 	if path == "" {
@@ -153,15 +164,20 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	defer cancel()
 	eventPath := filepath.Join(t.TempDir(), "original-delphi-events.bin")
 	child := exec.CommandContext(ctx, filepath.Join(directory, "APReferenceException.exe"), path, filepath.Join(directory, "APReferenceAdapter.dll"), eventPath)
-	if typed {
+	if endurance > 0 {
+		mode := "endurance"
+		if typed {
+			mode = "worker-endurance"
+		}
+		child.Args = append(child.Args, mode, strconv.Itoa(endurance))
+	} else if typed {
 		child.Args = append(child.Args, "worker")
 	} else if nested {
 		child.Args = append(child.Args, "nested")
 	} else if cost {
 		child.Args = append(child.Args, "cost")
-	} else if endurance > 0 {
-		child.Args = append(child.Args, "endurance", strconv.Itoa(endurance))
 	}
+
 	stdout, err := child.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -400,7 +416,7 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		t.Fatal("unexpected cost measurements in ordinary reference case")
 	}
 	if endurance > 0 {
-		validateReferenceEndurance(t, report.Endurance, endurance, snapshot.Frequency)
+		validateReferenceEndurance(t, report.Endurance, endurance, snapshot.Frequency, typed)
 	} else if report.Endurance != nil {
 		t.Fatal("unexpected endurance measurements")
 	}
@@ -415,6 +431,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		}
 		if endurance > 0 {
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-endurance.json")
+			if typed {
+				output = filepath.Join(filepath.Dir(output), "reference-delphi-endurance-worker.json")
+			}
 		}
 		if inherited {
 			kind := "catch"
@@ -460,6 +479,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		}
 		if endurance > 0 {
 			name = "reference-delphi-endurance-metrics.ndjson"
+			if typed {
+				name = "reference-delphi-endurance-worker-metrics.ndjson"
+			}
 		}
 		if err := os.WriteFile(filepath.Join(filepath.Dir(output), name), metrics.Bytes(), 0600); err != nil {
 			t.Fatal(err)
@@ -495,9 +517,13 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	t.Logf("original Delphi EH/UH: %d baseline pairs, %d instrumented normal/fault pairs, original handler capture/resume/reraise, %d entry probes and %d returns", report.BaselinePairs, report.InstrumentedPairs, report.Entries, report.Returns)
 }
 
-func validateReferenceEndurance(t *testing.T, report *referenceEnduranceReport, seconds int, frequency uint64) {
+func validateReferenceEndurance(t *testing.T, report *referenceEnduranceReport, seconds int, frequency uint64, typed bool) {
 	t.Helper()
-	if report == nil || report.Seconds != uint32(seconds) || report.ClockHz != frequency || report.AffinityMask == 0 || report.AffinityMask&(report.AffinityMask-1) != 0 || report.WarmupPairs != 5 || report.CallsPerSecond != 30 || !report.ResidentBaseline || len(report.Modes) != 2 {
+	workload := "constructor"
+	if typed {
+		workload = "typed-worker"
+	}
+	if report == nil || report.Workload != workload || report.Seconds != uint32(seconds) || report.ClockHz != frequency || report.AffinityMask == 0 || report.AffinityMask&(report.AffinityMask-1) != 0 || report.WarmupPairs != 5 || report.CallsPerSecond != 30 || !report.ResidentBaseline || len(report.Modes) != 2 {
 		t.Fatal("invalid Delphi reference endurance protocol", report)
 	}
 	for index, mode := range report.Modes {
@@ -516,6 +542,6 @@ func validateReferenceEndurance(t *testing.T, report *referenceEnduranceReport, 
 		if last.QPC-first.QPC < uint64(seconds)*frequency || last.Handles > first.Handles {
 			t.Fatal("reference duration or handle ownership changed", first, last)
 		}
-		t.Logf("real Delphi endurance instrumented=%t seconds=%d calls=%d paced_calls_per_second=%.3f private_growth=%d handles=%d->%d cpu_seconds=%.6f", mode.Instrumented, seconds, last.Calls, float64(last.Calls)*float64(frequency)/float64(last.QPC-first.QPC), int64(last.PrivateBytes)-int64(first.PrivateBytes), first.Handles, last.Handles, float64(last.User100ns-first.User100ns+last.Kernel100ns-first.Kernel100ns)/1e7)
+		t.Logf("real Delphi endurance workload=%s instrumented=%t seconds=%d calls=%d paced_calls_per_second=%.3f private_growth=%d handles=%d->%d cpu_seconds=%.6f", workload, mode.Instrumented, seconds, last.Calls, float64(last.Calls)*float64(frequency)/float64(last.QPC-first.QPC), int64(last.PrivateBytes)-int64(first.PrivateBytes), first.Handles, last.Handles, float64(last.User100ns-first.User100ns+last.Kernel100ns-first.Kernel100ns)/1e7)
 	}
 }

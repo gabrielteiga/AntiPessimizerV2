@@ -1285,3 +1285,14 @@ POP legado não é confundido com XOP. Regressões reproduziram a aceitação an
 nos quatro planejadores e agora exigem recusa de loads/stores VEX, EVEX e XOP,
 com controles positivos SSE e dados imediatos. Isso corrige uma aceitação falsa;
 não acrescenta suporte AVX nem muda o ABI nativo.
+
+O run longo inicial do construtor confirmou contagens e handles, mas registrou
+crescimento privado também no baseline. A [análise e os dados](phase0/reference-delphi-endurance.md)
+não o apresentam como estabilidade de memória. O workflow longo oferece
+`typed-worker` (padrão), com EReadError capturada no próprio Delphi, e
+`constructor`, diagnóstico com catch externo C. A CI curta cobre ambos.
+Na worker, todas as `10 + 30 * segundos` chamadas retornam e a própria rotina
+não sofre unwind; o VEH também exige `9 + 30 * segundos` exceções tipadas nos
+pares baseline/instrumentado e aquecimentos. Recursos e métricas da worker
+ficam em `reference-delphi-endurance-worker.json` / `...-worker-metrics.ndjson`,
+sem sobrescrever o construtor. A identidade `workload` é conferida no relatório.
