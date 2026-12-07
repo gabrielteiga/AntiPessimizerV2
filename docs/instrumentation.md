@@ -1062,7 +1062,7 @@ breakpoint, mas chama diretamente o clone; a entrega do breakpoint pelo debugger
 continua coberta pelos alvos C do lançamento próprio. Isso não certifica o EXE
 Delphi 10.4 nem instrumentação arbitrária de DLLs.
 
-A análise estática mantém os 8.656 planos comuns e informa separadamente 113
+A análise estática, após validar intervalos RIP completos, mantém 8.651 planos comuns e informa separadamente 113
 folhas pequenas aceitas quando explicitamente selecionadas. Essa contagem não
 é convertida em percentual de paridade ou execução.
 
@@ -1296,3 +1296,18 @@ não sofre unwind; o VEH também exige `9 + 30 * segundos` exceções tipadas no
 pares baseline/instrumentado e aquecimentos. Recursos e métricas da worker
 ficam em `reference-delphi-endurance-worker.json` / `...-worker-metrics.ndjson`,
 sem sobrescrever o construtor. A identidade `workload` é conferida no relatório.
+
+
+### Intervalos de memória RIP
+
+Os planejadores validam todo o intervalo acessado por um operando RIP, incluindo
+loads/stores de 8 ou 16 bytes que começam antes da entrada ou da alocação e
+atravessam seu início. Uma referência não pode tocar os bytes modificados nem
+o clone/trampoline; o fim também deve estar no espaço de usuário suportado.
+Referências exatamente adjacentes continuam aceitas. LEA apenas calcula endereço
+e mantém sua política pontual, incluindo a própria entrada no planejador completo.
+BT/BTS/BTR/BTC com índice de registrador formam bit strings com deslocamento
+potencialmente negativo ou além do word, por isso são recusados em RIP até haver
+prova dos limites. As cinco rotinas retiradas do corpus estático são 0x78b0,
+0x38f70, 0x3db00, 0x14fe60 e 0x172010. Isso não afirma que o código original
+está errado: falta prova suficiente para autorizar a instrumentação desses casos.

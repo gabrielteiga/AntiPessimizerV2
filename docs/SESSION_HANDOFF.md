@@ -90,7 +90,7 @@ metadados, EXE/TDS próprios efetivamente compilados em Delphi 10.4 e medições
 nesse compilador/carga. Não substituir o #61 por C/FPC, metadados derivados ou
 rotinas de outra versão. Attach arbitrário e DLL/BPL ficam fora do launcher EXE.
 
-Corpus original: 8.656 planos comuns, 113 tiny selecionados e 523 métodos com
+Corpus original após validação de intervalos RIP: 8.651 planos comuns, 113 tiny selecionados e 523 métodos com
 scopes Delphi, entre 8.777 runtime functions. Uma revisão scratch atual viu
 três helpers do próprio profiler que alteram RSP/retorno, restauração não local
 em eaf0, thunk em eb60, Move com AVX em 98c0, handler central em d7a0 e extensão
@@ -237,3 +237,18 @@ arredondamento binary64. Callback de stress clobbera GPR/XMM voláteis e altera
 MXCSR deliberadamente; probes devem preservar os resultados. São casos gerados,
 não código emitido por Delphi nem certificação 10.4. Teste portátil exige planos
 para as 64 sementes; execução efetiva é Windows e precisa de CI no SHA exato.
+
+O mesmo bloco corrige intervalos RIP: validar largura completa de loads/stores,
+rejeitar interseção parcial com código de origem/clone e ultrapassagem do espaço
+positivo de usuário. Build prefix também recusa dados no trampoline. LEA e NOP
+mantêm política de endereço pontual; LEA da própria entrada continua permitido
+no full-function. BT/BTS/BTR/BTC RIP com índice em registrador não têm acesso
+limitado ao word: recusados até existir prova do índice. O corpus perdeu cinco
+aceitações sem prova (RVAs 78b0, 38f70, 3db00, 14fe60, 172010), agora 8651/8777;
+113 tiny e 523 scopes mantidos. Testes reproduziram 34 aceitações sobrepostas e
+oito bit strings dinâmicas antes da correção. Não retirar gates para inflar cobertura.
+
+Pós-merge #125: Go 47900364854 teve startup_failure sem jobs/checks; rerun
+solicitado. Owner 47900207830 e longo typed-worker 47900258308 ainda em fila.
+O longo usa SHA 08505e1, 3600 segundos/modo. Consultar resultados; não declarar
+que a CI pós-merge ou o longo passaram enquanto estiverem pendentes.
