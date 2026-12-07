@@ -173,11 +173,15 @@ func Build(code []byte, source, trampoline, hook uint64) (Plan, error) {
 			if !valid {
 				return unsupported("RIP target overflow")
 			}
-			if target == 0 || target >= maxUserAddress {
+			span, valid := checkedRIPRange(inst, target)
+			if !valid {
 				return unsupported("RIP target outside supported user space")
 			}
-			if target >= source && target < source+uint64(consumed) {
+			if span.overlaps(source, source+uint64(consumed)) {
 				return unsupported("RIP target lies in overwritten bytes")
+			}
+			if span.overlaps(trampoline, trampoline+uint64(consumed)+JumpSize) {
+				return unsupported("RIP data overlaps trampoline")
 			}
 			// Addresses are restricted to signed-positive user space, so this difference
 			// cannot overflow int64. Validate disp32 before narrowing it.
