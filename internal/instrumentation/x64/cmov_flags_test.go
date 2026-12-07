@@ -3,6 +3,7 @@ package x64
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -40,6 +41,31 @@ func TestConditionalMoveFlagModelBoundaryCases(t *testing.T) {
 			if got := differentialCondition(want.condition, c.a, c.b); got != want.value {
 				t.Errorf("a=%x b=%x condition=%x got=%v", c.a, c.b, want.condition, got)
 			}
+		}
+	}
+}
+
+func TestGeneratedProgramsActuallyEmitEveryConditionalMove(t *testing.T) {
+	var seen [16]bool
+	for seed := int64(0x5eed); seed < 0x5eed+64; seed += 2 {
+		code, _, _ := differentialProgram(seed, false)
+		for at := 0; at < len(code); {
+			inst, err := decodeX64(code[at:])
+			if err != nil || inst.Len < 1 {
+				t.Fatal("generated decode", err)
+			}
+			if strings.HasPrefix(inst.Op.String(), "CMOV") {
+				if inst.Len != 4 || code[at] != 0x48 || code[at+1] != 0x0f || code[at+2]&0xf0 != 0x40 {
+					t.Fatal("unexpected generated CMOV encoding")
+				}
+				seen[code[at+2]&15] = true
+			}
+			at += inst.Len
+		}
+	}
+	for condition, emitted := range seen {
+		if !emitted {
+			t.Errorf("condition %x absent from native comparison", condition)
 		}
 	}
 }

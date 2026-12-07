@@ -170,3 +170,10 @@ quatro frames, métricas completas sem abertos/abandonados. Código intacto.
 #61 head2708ac1 incorpora128; run anterior47902901894 estava queued sem
 runner/steps ao sincronizar. Conferir checks públicos e novo run licenciado.
 Longo47916912928 segue em execução, não duplicar/cancelar.
+
+
+#129 primeiro head4003c7c falhou na comparação Windows: modelo incluía CMOV,
+mas o emitter omitia case10. Original=clone, ambos diferentes do modelo, sem
+indício de falha de relocação. Corrigida emissão e acrescentada verificação
+portátil de que todas16 condições aparecem efetivamente no corpus. Conferir
+checks do novo SHA; não reaproveitar os checks do head anterior.

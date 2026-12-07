@@ -84,6 +84,14 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 				code = append(code, 0x48, 0x89, 0xc1, 0x48, 0x83, 0xe1, 63) // MOV RCX,RAX; AND RCX,63
 				readConstant([]byte{0x48, 0x0f, 0xa3, 0x0d}, op.constant)   // BT [RIP+pool],RCX
 				code = append(code, 0x48, 0x83, 0xd0, 0)                    // ADC RAX,0 consumes the selected bit
+			case 10:
+				code = append(code, 0x48, 0xba)
+				code = binary.LittleEndian.AppendUint64(code, op.constant) // MOV RDX,comparison
+				code = append(code, 0x48, 0x39, 0xd0)                      // CMP RAX,RDX
+				append32([]byte{0x48, 0xc7, 0xc1}, op.immediate)           // MOV RCX,sign-extended replacement; preserves flags
+				code = append(code, 0x48, 0x0f, 0x40|byte(op.immediate>>28), 0xc1)
+			default:
+				panic("unhandled differential integer operation")
 			}
 		}
 		ops = append(ops, op)
