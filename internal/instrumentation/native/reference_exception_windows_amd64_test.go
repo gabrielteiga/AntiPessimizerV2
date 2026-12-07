@@ -45,9 +45,21 @@ func TestReferenceDelphiInheritedScopeChains(t *testing.T) {
 	})
 }
 
+func TestReferenceDelphiPaddedInheritedScopeChains(t *testing.T) {
+	t.Run("catch and reraise", func(t *testing.T) {
+		referenceDelphiExceptionCase(t, referenceExceptionOptions{inherited: true, padded: true})
+	})
+	t.Run("typed catch", func(t *testing.T) {
+		referenceDelphiExceptionCase(t, referenceExceptionOptions{typed: true, inherited: true, padded: true})
+	})
+	t.Run("nested search", func(t *testing.T) {
+		referenceDelphiExceptionCase(t, referenceExceptionOptions{nested: true, inherited: true, padded: true})
+	})
+}
+
 type referenceExceptionOptions struct {
-	typed, nested, inherited, cost bool
-	enduranceSeconds               int
+	typed, nested, inherited, cost, padded bool
+	enduranceSeconds                       int
 }
 type referenceResourceSample struct {
 	QPC             uint64 `json:"qpc"`
@@ -97,6 +109,7 @@ func TestReferenceDelphiPairedInstrumentedCost(t *testing.T) {
 }
 func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOptions) {
 	typed, nested, inherited, cost := options.typed, options.nested, options.inherited, options.cost
+	padded := options.padded
 	endurance := options.enduranceSeconds
 	rva, size, style := uint32(0xa930), uint32(155), uint32(2)
 	returns, unwinds, caught, code, typedExceptions := uint32(100), uint32(100), uint32(104), uint32(0x0eedfade), uint32(0)
@@ -140,7 +153,15 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		if typed {
 			splits = []uint32{28, 48}
 		}
-		image, err = testfixture.InheritedImage(image, rva, splits)
+		if padded {
+			splits = []uint32{99}
+			if typed {
+				splits = []uint32{538}
+			}
+			image, err = testfixture.PaddedInheritedImage(image, rva, splits[0], 1)
+		} else {
+			image, err = testfixture.InheritedImage(image, rva, splits)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -223,11 +244,19 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.InheritedHandler != inherited || !plan.RelocatedHandler || plan.HandlerScopeStyle != style || plan.OriginalHandlerRVA != 0xd7a0 {
+	if plan.PaddedHandler != padded || plan.InheritedHandler != inherited || !plan.RelocatedHandler || plan.HandlerScopeStyle != style || plan.OriginalHandlerRVA != 0xd7a0 {
 		t.Fatal("reviewed Delphi scopes were not recognized")
 	}
 	if inherited {
-		for _, version := range []string{"APHOOKE\x00", "APHOOKF\x00"} {
+		versions := []string{"APHOOKE\x00", "APHOOKF\x00"}
+		required := "require APHOOKF"
+		rejected := byte('E')
+		if padded {
+			versions = []string{"APHOOKJ\x00", "APHOOKK\x00"}
+			required = "requires APHOOKK"
+			rejected = 'J'
+		}
+		for _, version := range versions {
 			hello := make([]byte, 61)
 			copy(hello, version)
 			binary.LittleEndian.PutUint64(hello[8:], offer.Loaded)
@@ -241,8 +270,8 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			hello[60] = 1
 			stream := &hookStream{in: bytes.NewReader(hello)}
 			err := installHooks(stream, image, []Procedure{{17, rva}})
-			if version[6] == 'E' {
-				if err == nil || !strings.Contains(err.Error(), "require APHOOKF") || stream.out.Len() != 1 {
+			if version[6] == rejected {
+				if err == nil || !strings.Contains(err.Error(), required) || stream.out.Len() != 1 {
 					t.Fatal("old adapter received inherited Delphi scopes", err)
 				}
 			} else if err != nil {
@@ -442,6 +471,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			} else if nested {
 				kind = "nested"
 			}
+			if padded {
+				kind = "padded-" + kind
+			}
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-chain-"+kind+".json")
 		}
 		evidence := struct {
@@ -472,6 +504,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			} else if nested {
 				kind = "nested"
 			}
+			if padded {
+				kind = "padded-" + kind
+			}
 			name = "reference-delphi-chain-" + kind + "-metrics.ndjson"
 		}
 		if cost {
@@ -496,6 +531,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			} else if nested {
 				kind = "nested"
 			}
+			if padded {
+				kind = "padded-" + kind
+			}
 			evidence := struct {
 				SourceSHA       string   `json:"source_image_sha256"`
 				DerivedSHA      string   `json:"derived_image_sha256"`
@@ -503,7 +541,11 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 				Splits          []uint32 `json:"split_offsets"`
 				CompilerEmitted bool     `json:"compiler_emitted_metadata"`
 				CodeUnchanged   bool     `json:"executable_code_unchanged"`
-			}{referenceExceptionDLLSHA, derivedHash, rva, splits, false, true}
+				PaddingBytes    uint32   `json:"excluded_padding_bytes"`
+			}{referenceExceptionDLLSHA, derivedHash, rva, splits, false, true, 0}
+			if padded {
+				evidence.PaddingBytes = 1
+			}
 			data, err := json.MarshalIndent(evidence, "", "  ")
 			if err != nil {
 				t.Fatal(err)

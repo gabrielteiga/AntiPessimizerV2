@@ -64,7 +64,7 @@ func BuildLeaf(code []byte, source, base, enter, exit uint64, id uint32) (LeafPl
 		return fail("source overlaps allocation")
 	}
 	for _, target := range flow.dataTargets {
-		if target >= base && target < base+imageSize {
+		if target.overlaps(base, base+imageSize) {
 			return fail("RIP data overlaps allocation")
 		}
 	}

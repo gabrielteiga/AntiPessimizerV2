@@ -15,6 +15,20 @@ import (
 // section; code, handlers, scopes, imports and relocations stay byte-identical.
 // This is derived metadata, never evidence of what a compiler actually emitted.
 func InheritedImage(data []byte, rva uint32, splits []uint32) ([]byte, error) {
+	return inheritedImage(data, rva, splits, 0)
+}
+
+// PaddedInheritedImage excludes only existing single-byte padding immediately
+// before the secondary entry. Production planning must still prove the padding
+// unreachable and validate all scope endpoints. No executable bytes change.
+func PaddedInheritedImage(data []byte, rva, split, padding uint32) ([]byte, error) {
+	if padding == 0 || padding > 16 {
+		return nil, fmt.Errorf("invalid fixture padding extent")
+	}
+	return inheritedImage(data, rva, []uint32{split}, padding)
+}
+
+func inheritedImage(data []byte, rva uint32, splits []uint32, padding uint32) ([]byte, error) {
 	fail := func() ([]byte, error) {
 		return nil, fmt.Errorf("fixture cannot represent the requested inherited unwind chain")
 	}
@@ -90,6 +104,17 @@ func InheritedImage(data []byte, rva uint32, splits []uint32) ([]byte, error) {
 		}
 		previous = split
 	}
+	if padding > 0 {
+		split := splits[0]
+		if split < padding+14 || split-padding < uint32(info[1]) || !boundaries[split-padding] {
+			return fail()
+		}
+		for _, b := range data[codeAt+int(split-padding) : codeAt+int(split)] {
+			if b != 0x90 && b != 0xcc {
+				return fail()
+			}
+		}
+	}
 	growth := uint32(len(splits) * 12)
 	required := d.Size + growth + uint32(len(splits)*16)
 	sectionIndex := -1
@@ -115,7 +140,7 @@ func InheritedImage(data []byte, rva uint32, splits []uint32) ([]byte, error) {
 	tail := bytes.Clone(data[tableAt+index+12 : tableAt+int(d.Size)])
 	copy(result[tableAt+index+12+int(growth):], tail)
 	primary := bytes.Clone(original)
-	binary.LittleEndian.PutUint32(primary[4:], rva+splits[0])
+	binary.LittleEndian.PutUint32(primary[4:], rva+splits[0]-padding)
 	copy(result[tableAt+index:], primary)
 	previousEntry := primary
 	for i, split := range splits {

@@ -266,7 +266,7 @@ func (p *PEImage) buildSelectedFunction(rva, size uint32, loadedBase, base, ente
 		}
 	}
 	for _, target := range flow.dataTargets {
-		if target >= base && target < base+uint64(total) {
+		if target.overlaps(base, base+uint64(total)) {
 			return fail("RIP data overlaps allocation")
 		}
 	}

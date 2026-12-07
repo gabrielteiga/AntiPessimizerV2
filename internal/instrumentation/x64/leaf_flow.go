@@ -22,7 +22,7 @@ type leafBody struct {
 	code        []byte
 	overwrite   int
 	exitRVA     uint32
-	dataTargets []uint64
+	dataTargets []ripRange
 	tailTargets []uint64
 	pcMap       []pcMapping
 }
@@ -233,7 +233,7 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 		}
 	}
 	out := leafBody{tailTargets: tailTargets, code: make([]byte, total), overwrite: overwrite, exitRVA: uint32((512 + total + 15) &^ 15)}
-	for _, d := range instructions {
+	for index, d := range instructions {
 		dst := out.code[d.relocated : d.relocated+d.length]
 		if d.kind == 1 {
 			if restoreRDI {
@@ -328,6 +328,17 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 					return fail("address-size stack memory")
 				}
 				if arg.Base != x86asm.RIP {
+					if arg.Base == 0 && arg.Index == 0 && arg.Segment == 0 {
+						target := uint64(arg.Disp)
+						if d.inst.AddrSize == 32 {
+							target = uint64(uint32(arg.Disp))
+						}
+						span, valid := checkedBodyMemoryRange(instructions, index, target)
+						if !valid || span.overlaps(source, source+uint64(len(code))) {
+							return fail("absolute memory overlaps source or escapes user space")
+						}
+						out.dataTargets = append(out.dataTargets, span)
+					}
 					continue
 				}
 				hasRIP = true
@@ -338,14 +349,15 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 				// The CPU sign extends the encoded displacement in RIP mode.
 				disp := int64(int32(binary.LittleEndian.Uint32(code[d.offset+d.inst.PCRelOff:])))
 				target, ok := address(source+uint64(d.offset+d.inst.Len), disp)
-				if !ok || target == 0 || target >= maxUserAddress {
+				span, valid := checkedBodyMemoryRange(instructions, index, target)
+				if !ok || target == 0 || !valid {
 					return fail("invalid RIP target")
 				}
 				// A LEA of the entry produces the original function pointer.
 				// Keep its identity across relocation. Reads of patched bytes
 				// and pointers into the original body remain unsupported.
 				entryAddress := nativeFunction && d.inst.Op == x86asm.LEA && target == source
-				if target >= source && target < source+uint64(len(code)) && !entryAddress {
+				if span.overlaps(source, source+uint64(len(code))) && !entryAddress {
 					return fail("RIP reference into replaced procedure")
 				}
 				delta := int64(target) - int64(base+512+uint64(d.relocated+d.inst.Len))
@@ -353,7 +365,7 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 					return fail("RIP target too far from clone")
 				}
 				binary.LittleEndian.PutUint32(dst[d.inst.PCRelOff:], uint32(int32(delta)))
-				out.dataTargets = append(out.dataTargets, target)
+				out.dataTargets = append(out.dataTargets, span)
 			}
 		}
 		if d.inst.PCRel != 0 && !hasRIP {
