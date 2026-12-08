@@ -109,3 +109,35 @@ func TestReferenceDelphiStaticPlanCoverage(t *testing.T) {
 	}
 	t.Logf("static only: %d/%d ordinary plans, %d additional explicitly selected tiny leaves, including %d reviewed Delphi scope methods; no runtime parity percentage", evidence.Accepted, evidence.Total, evidence.TinySelections, evidence.Delphi)
 }
+
+// The initialized child must match these three loaded pointers before it may
+// pair allocation with a deallocator. Never mix it with the C runtime heap.
+func TestReferenceDelphiMemoryManagerTrio(t *testing.T) {
+	path := os.Getenv("AP_REFERENCE_DELPHI_DLL")
+	if path == "" {
+		t.Skip("pinned release is downloaded separately")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(data)) != referenceDLLSHA {
+		t.Fatal("reference changed")
+	}
+	image, err := NewPEImage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, ok := image.mapped(0x1a8c78, 24, false)
+	if !ok {
+		t.Fatal("missing allocator trio")
+	}
+	for i, rva := range []uint32{0x78b0, 0x7c80, 0x7ea0} {
+		if binary.LittleEndian.Uint64(table[i*8:]) != 0x400000+uint64(rva) {
+			t.Fatal("allocator record changed", i)
+		}
+		if _, ok := image.mapped(rva, 1, true); !ok {
+			t.Fatal("nonexecutable allocator function", rva)
+		}
+	}
+}

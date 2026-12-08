@@ -17,7 +17,7 @@
 uintptr_t reference_target;
 static volatile LONG caught,bad;
 static DWORD observed_exception;
-static BOOL worker_mode,nested_mode,cost_mode,endurance_mode,normal_only_mode;
+static BOOL worker_mode,nested_mode,cost_mode,endurance_mode,normal_only_mode,allocator_mode;
 static unsigned endurance_seconds;
 typedef struct {uint64_t qpc,call_ticks,private_bytes,working_set_bytes,user_100ns,kernel_100ns;uint32_t calls,handles;} ReferenceResourceSample;
 static ReferenceResourceSample *resource_samples[2];
@@ -154,9 +154,43 @@ static BOOL worker_call(BOOL malformed){
  *reference_client=INVALID_HANDLE_VALUE;
  return ok && !command_status && !result && caught==before && typed_exceptions==exceptions_before+(malformed?1:0) && !bad;
 }
+/* The pinned .data table contains the allocator/free/realloc trio. Never use
+ * a CRT free or infer an unrelated destructor. All buffers stay in this child. */
+static int32_t (*reference_free)(void *);
+static uint64_t allocator_allocations,allocator_frees,allocator_bytes;
+static BOOL allocator_pair(uint32_t pair){
+ static const uint32_t sizes[]={1,15,16,31,32,63,64,127,255,511,1024,2048,2600,2601,4096,65536};
+ void *blocks[2]={NULL,NULL};uint32_t lengths[2]={0,0};
+ for(unsigned k=0;k<2;k++){
+  lengths[k]=sizes[(pair*2+k)%16];
+  blocks[k]=(void *)APReferenceCall((void *)(uintptr_t)lengths[k]);
+  if(!blocks[k] || ((uintptr_t)blocks[k]&15))return FALSE;
+  MEMORY_BASIC_INFORMATION region;
+  if(VirtualQuery(blocks[k],&region,sizeof(region))!=sizeof(region) || region.State!=MEM_COMMIT ||
+     (region.Protect&(PAGE_GUARD|PAGE_NOACCESS)) || !(region.Protect&(PAGE_READWRITE|PAGE_WRITECOPY)) ||
+     (uintptr_t)blocks[k]-(uintptr_t)region.BaseAddress+lengths[k]>region.RegionSize)return FALSE;
+  if(k && (uintptr_t)blocks[0]<(uintptr_t)blocks[1]+lengths[1] && (uintptr_t)blocks[1]<(uintptr_t)blocks[0]+lengths[0])return FALSE;
+  memset(blocks[k],(int)(0x31+k+pair%113),lengths[k]);
+  allocator_allocations++;allocator_bytes+=lengths[k];
+ }
+ for(unsigned k=0;k<2;k++){
+  const unsigned char *data=blocks[k];
+  for(uint32_t i=0;i<lengths[k];i++)if(data[i]!=(unsigned char)(0x31+k+pair%113))return FALSE;
+ }
+ for(unsigned k=0;k<2;k++){
+  if(reference_free(blocks[k]))return FALSE;
+  allocator_frees++;
+  for(unsigned live=k+1;live<2;live++){
+   const unsigned char *data=blocks[live];
+   for(uint32_t i=0;i<lengths[live];i++)if(data[i]!=(unsigned char)(0x31+live+pair%113))return FALSE;
+  }
+ }
+ return TRUE;
+}
 static BOOL pairs(uint32_t count){
  for(uint32_t i=0;i<count;i++){
   if(reference_flush && i && i%32==0 && !reference_flush())return FALSE;
+  if(allocator_mode){if(!allocator_pair(i))return FALSE;continue;}
   if(worker_mode){reference_pair=i+1;if(!worker_call(FALSE)||!worker_call(TRUE))return FALSE;continue;}
   _Alignas(16) unsigned char object[128]={0};
   if(APReferenceCall(object)!=(uintptr_t)object || object[8]!=1 || *(uintptr_t *)(object+16))return FALSE;
@@ -244,9 +278,10 @@ int wmain(int argc,wchar_t **argv){
  worker_mode=(argc==5 && !wcscmp(argv[4],L"worker")) || (argc==6 && !wcscmp(argv[4],L"worker-endurance"));
  nested_mode=argc==5 && !wcscmp(argv[4],L"nested");
  cost_mode=argc==5 && !wcscmp(argv[4],L"cost");
+ allocator_mode=argc==5 && !wcscmp(argv[4],L"allocator");
  normal_only_mode=argc==6 && !wcscmp(argv[4],L"normal-endurance");
  endurance_mode=argc==6 && (!wcscmp(argv[4],L"endurance") || !wcscmp(argv[4],L"worker-endurance") || normal_only_mode);
- if(argc>=5 && !worker_mode && !nested_mode && !cost_mode && !endurance_mode)return 2;
+ if(argc>=5 && !worker_mode && !nested_mode && !cost_mode && !endurance_mode && !allocator_mode)return 2;
  if(endurance_mode){wchar_t *end=NULL;unsigned long seconds=wcstoul(argv[5],&end,10);if(!argv[5][0]||!end||*end||seconds<6||seconds>7200)return 2;endurance_seconds=(unsigned)seconds;}
  DWORD_PTR old_affinity=0;
  if(cost_mode || endurance_mode){
@@ -257,7 +292,7 @@ int wmain(int argc,wchar_t **argv){
   if(!old_affinity)return 21;
   cost_affinity=(uint64_t)selected;
  }
- uint32_t source_rva=worker_mode?0x191700:0xa930,source_size=worker_mode?673:155;
+ uint32_t source_rva=allocator_mode?0x78b0:worker_mode?0x191700:0xa930,source_size=allocator_mode?961:worker_mode?673:155;
  if(_setmode(_fileno(stdin),_O_BINARY)==-1)return 2;
  SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
  /* Preclaim the original's namespace. Never connect it to an unrelated server. */
@@ -280,8 +315,8 @@ int wmain(int argc,wchar_t **argv){
  }
  HMODULE dll=LoadLibraryW(argv[1]);if(!dll){fprintf(stderr,"LoadLibrary original failed %lu\n",GetLastError());return 4;}
  if(WaitForSingleObject(connect.hEvent,5000)!=WAIT_OBJECT_0)return 5;
- HANDLE worker=(worker_mode||normal_only_mode)?original_worker((unsigned char *)dll):NULL;
- if((worker_mode||normal_only_mode) && !worker)return 18;
+ HANDLE worker=(worker_mode||normal_only_mode||allocator_mode)?original_worker((unsigned char *)dll):NULL;
+ if((worker_mode||normal_only_mode||allocator_mode) && !worker)return 18;
  DWORD transferred=0;if(!GetOverlappedResult(pipe,&connect,&transferred,FALSE))return 5;CloseHandle(connect.hEvent);
  OVERLAPPED send={0};send.hEvent=CreateEventW(NULL,TRUE,FALSE,NULL);if(!send.hEvent)return 5;
  const uint32_t end_command[2]={4,0};
@@ -291,9 +326,9 @@ int wmain(int argc,wchar_t **argv){
  CloseHandle(send.hEvent);if(transferred!=sizeof(end_command))return 5;
  unsigned char *image=(unsigned char *)dll;
  static const unsigned char prefix[]={0x55,0x53,0x48,0x83,0xec,0x38,0x48,0x8b,0xec,0x48,0x89,0x6d,0x28};
- if(!worker_mode && memcmp(image+source_rva,prefix,sizeof(prefix)))return 6;
+ if(!worker_mode && !allocator_mode && memcmp(image+source_rva,prefix,sizeof(prefix)))return 6;
  unsigned char original[4096];memcpy(original,image+source_rva,source_size);
- if(worker_mode||normal_only_mode){
+ if(worker_mode||normal_only_mode||allocator_mode){
   if(WaitForSingleObject(worker,5000)!=WAIT_OBJECT_0)return 19;
   CloseHandle(worker);
   /* The reviewed worker stores its owned client handle at this RIP operand. */
@@ -307,13 +342,21 @@ int wmain(int argc,wchar_t **argv){
   measurement_thread=GetCurrentThreadId();
   if(!AddVectoredExceptionHandler(1,reference_typed_exception))return 19;
  }
+ if(allocator_mode){
+  uintptr_t table[3];memcpy(table,image+0x1a8c78,sizeof(table));
+  if(table[0]!=(uintptr_t)(image+0x78b0) || table[1]!=(uintptr_t)(image+0x7c80) || table[2]!=(uintptr_t)(image+0x7ea0))return 26;
+  static const unsigned char alloc_prefix[]={0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x28,0x48,0x8b,0xec};
+  static const unsigned char free_prefix[]={0x55,0x56,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,0xec};
+  if(memcmp(image+0x78b0,alloc_prefix,sizeof(alloc_prefix)) || memcmp(image+0x7c80,free_prefix,sizeof(free_prefix)))return 26;
+  memcpy(&reference_free,&table[1],sizeof(reference_free));
+ }
  reference_target=(uintptr_t)(image+source_rva);
- fprintf(stderr,"original Delphi: %s\n",worker_mode?"worker ctEnd and typed EReadError":normal_only_mode?"valid caller-owned constructor only":"valid constructor and nil-object exception");
- if(!pairs(4) || bad || (worker_mode?typed_exceptions!=4:normal_only_mode?caught!=0:observed_exception!=0x0eedfadeu)){fprintf(stderr,"original baseline failed caught=%ld code=%lx\n",caught,observed_exception);return 7;}
+ fprintf(stderr,"original Delphi: %s\n",allocator_mode?"bounded allocator/free pairs after worker exit":worker_mode?"worker ctEnd and typed EReadError":normal_only_mode?"valid caller-owned constructor only":"valid constructor and nil-object exception");
+ if(!pairs(allocator_mode?100:4) || bad || (allocator_mode?caught!=0:worker_mode?typed_exceptions!=4:normal_only_mode?caught!=0:observed_exception!=0x0eedfadeu)){fprintf(stderr,"original baseline failed caught=%ld code=%lx\n",caught,observed_exception);return 7;}
  HMODULE adapter=LoadLibraryW(argv[2]);if(!adapter)return 8;
  union {FARPROC proc;uintptr_t (*address)(void);} helper;helper.proc=GetProcAddress(adapter,"APReferenceUnwindAddress");if(!helper.proc)return 8;
  union {FARPROC proc;BOOL (*validate)(uintptr_t,uintptr_t,uint32_t,const RUNTIME_FUNCTION *,uint32_t,uint32_t);} verifier;
- verifier.proc=GetProcAddress(adapter,"APReferenceValidatePlan");if(!verifier.proc)return 8;
+ verifier.proc=GetProcAddress(adapter,allocator_mode?"APReferenceValidateAllocatorPlan":"APReferenceValidatePlan");if(!verifier.proc)return 8;
  union {FARPROC proc;BOOL (*start)(uintptr_t,uint32_t,const wchar_t *);} capture_start;
  capture_start.proc=GetProcAddress(adapter,"APReferenceStartCapture");if(!capture_start.proc)return 8;
  union {FARPROC proc;BOOL (*finish)(uint32_t *,uint32_t *,uint32_t *);} capture_finish;
@@ -329,6 +372,7 @@ int wmain(int argc,wchar_t **argv){
  if(fread(&size,4,1,stdin)!=1 || size==0 || size>8192 || fread(functions,sizeof(functions),1,stdin)!=1 || fread(memory,size,1,stdin)!=1)return 10;
  for(unsigned i=0;i<3;i++)if(functions[i].BeginAddress>=functions[i].EndAddress || functions[i].EndAddress>size || functions[i].UnwindData>=size || (i && functions[i].BeginAddress<functions[i-1].EndAddress))return 10;
  if(!verifier.validate((uintptr_t)image,(uintptr_t)memory,size,functions,source_rva,source_size)){fprintf(stderr,"native scope validation failed\n");return 14;}
+ if(!allocator_mode){
  unsigned char *info=memory+functions[1].UnwindData;
  uint32_t info_bytes=4+((info[2]+1)&~1)*2;
  unsigned char *descriptor=info+info_bytes+4;
@@ -358,6 +402,18 @@ int wmain(int argc,wchar_t **argv){
    if(accepted){fprintf(stderr,"native validator accepted typed metadata corruption %u\n",field);return 14;}
   }
  }
+ } else {
+  unsigned char *info=memory+functions[1].UnwindData;
+  uint32_t n=4+((info[2]+1)&~1)*2;
+  info[n+4]^=1;
+  BOOL accepted=verifier.validate((uintptr_t)image,(uintptr_t)memory,size,functions,source_rva,source_size);
+  info[n+4]^=1;
+  if(accepted)return 14;
+  info[1]^=1;
+  accepted=verifier.validate((uintptr_t)image,(uintptr_t)memory,size,functions,source_rva,source_size);
+  info[1]^=1;
+  if(accepted)return 14;
+ }
  DWORD protection=0;
  if(!VirtualProtect(memory,16384,PAGE_EXECUTE_READ,&protection)||!FlushInstructionCache(GetCurrentProcess(),memory,size)||!RtlAddFunctionTable(functions,3,(DWORD64)(uintptr_t)memory))return 11;
  union {FARPROC proc;BOOL (*flush)(void);} capture_flush;
@@ -365,8 +421,8 @@ int wmain(int argc,wchar_t **argv){
  if(!capture_start.start((uintptr_t)image,source_rva,argv[3]))return 16;
  reference_flush=capture_flush.flush;
  reference_target=(uintptr_t)memory;
- fprintf(stderr,"cloned Delphi: %s\n",worker_mode?"typed Exception catch, normal return and Go metrics":"original handler, capture/resume/reraise and cleanup");
- if(!(endurance_mode?reference_endurance((uintptr_t)(image+source_rva),(uintptr_t)memory):cost_mode?reference_cost((uintptr_t)(image+source_rva),(uintptr_t)memory):pairs(100)) || bad || (worker_mode?(caught!=0 || typed_exceptions!=(endurance_mode?(LONG)(9+endurance_seconds*30):104)):caught!=(normal_only_mode?0:endurance_mode?(LONG)(9+endurance_seconds*30):cost_mode?209:nested_mode?416:104))){fprintf(stderr,"clone failed caught=%ld code=%lx bad=%ld\n",caught,observed_exception,bad);return 12;}
+ fprintf(stderr,"cloned Delphi: %s\n",allocator_mode?"allocator buffers, matching free and Go metrics":worker_mode?"typed Exception catch, normal return and Go metrics":"original handler, capture/resume/reraise and cleanup");
+ if(!(endurance_mode?reference_endurance((uintptr_t)(image+source_rva),(uintptr_t)memory):cost_mode?reference_cost((uintptr_t)(image+source_rva),(uintptr_t)memory):pairs(100)) || bad || (allocator_mode?caught!=0:worker_mode?(caught!=0 || typed_exceptions!=(endurance_mode?(LONG)(9+endurance_seconds*30):104)):caught!=(normal_only_mode?0:endurance_mode?(LONG)(9+endurance_seconds*30):cost_mode?209:nested_mode?416:104))){fprintf(stderr,"clone failed caught=%ld code=%lx bad=%ld\n",caught,observed_exception,bad);return 12;}
  if(sender){
   DWORD status=1;
   command_stop=TRUE;
@@ -375,10 +431,14 @@ int wmain(int argc,wchar_t **argv){
   CloseHandle(sender);CloseHandle(command_ready);CloseHandle(command_done);
  }
  uint32_t entries=0,returns=0,unwinds=0;
- if(!capture_finish.finish(&entries,&returns,&unwinds) || entries!=(endurance_mode?10u+endurance_seconds*30:cost_mode?210u:nested_mode?800u:200u) || returns!=(endurance_mode?((worker_mode||normal_only_mode)?10u+endurance_seconds*30:5u+endurance_seconds*15):cost_mode?105u:worker_mode?200u:nested_mode?400u:100u) || unwinds!=(endurance_mode?((worker_mode||normal_only_mode)?0u:5u+endurance_seconds*15):cost_mode?105u:worker_mode?0u:nested_mode?400u:100u) || (nested_mode && max_nested_depth!=3)){fprintf(stderr,"native capture incomplete enter=%u return=%u unwind=%u\n",entries,returns,unwinds);return 17;}
- if((!worker_mode && !normal_only_mode && observed_exception!=0x0eedfadeu) || memcmp(original,image+source_rva,source_size))return 15;
+ if(!capture_finish.finish(&entries,&returns,&unwinds) || entries!=(endurance_mode?10u+endurance_seconds*30:cost_mode?210u:nested_mode?800u:200u) || returns!=(endurance_mode?((worker_mode||normal_only_mode||allocator_mode)?10u+endurance_seconds*30:5u+endurance_seconds*15):cost_mode?105u:(worker_mode||allocator_mode)?200u:nested_mode?400u:100u) || unwinds!=(endurance_mode?((worker_mode||normal_only_mode||allocator_mode)?0u:5u+endurance_seconds*15):cost_mode?105u:(worker_mode||allocator_mode)?0u:nested_mode?400u:100u) || (nested_mode && max_nested_depth!=3)){fprintf(stderr,"native capture incomplete enter=%u return=%u unwind=%u\n",entries,returns,unwinds);return 17;}
+ if((!worker_mode && !normal_only_mode && !allocator_mode && observed_exception!=0x0eedfadeu) || memcmp(original,image+source_rva,source_size))return 15;
  if(!RtlDeleteFunctionTable(functions)||!VirtualFree(memory,0,MEM_RELEASE))return 13;
- printf("{\"baseline_pairs\":%u,\"instrumented_pairs\":%u,\"entries\":%u,\"returns\":%u,\"unwinds\":%u,\"caught\":%ld,\"exception_code\":%lu,\"typed_exceptions\":%ld,\"nested_filter_depth\":%u",endurance_mode?4u+endurance_seconds*15:cost_mode?104u:4u,endurance_mode?5u+endurance_seconds*15:cost_mode?105u:100u,entries,returns,unwinds,caught,observed_exception,typed_exceptions,max_nested_depth);
+ printf("{\"baseline_pairs\":%u,\"instrumented_pairs\":%u,\"entries\":%u,\"returns\":%u,\"unwinds\":%u,\"caught\":%ld,\"exception_code\":%lu,\"typed_exceptions\":%ld,\"nested_filter_depth\":%u",endurance_mode?4u+endurance_seconds*15:cost_mode?104u:allocator_mode?100u:4u,endurance_mode?5u+endurance_seconds*15:cost_mode?105u:100u,entries,returns,unwinds,caught,observed_exception,typed_exceptions,max_nested_depth);
+ if(allocator_mode){
+  if(allocator_allocations!=400 || allocator_frees!=400)return 27;
+  printf(",\"allocator\":{\"allocations\":%llu,\"frees\":%llu,\"requested_bytes\":%llu,\"max_request\":65536,\"sizes\":16}",(unsigned long long)allocator_allocations,(unsigned long long)allocator_frees,(unsigned long long)allocator_bytes);
+ }
  if(cost_mode){
   printf(",\"cost\":{\"clock_hz\":%llu,\"affinity_mask\":%llu,\"warmup_pairs\":%u,\"pairs_per_trial\":%u,\"calls_per_pair\":2,\"trials\":[",(unsigned long long)cost_frequency,(unsigned long long)cost_affinity,COST_WARMUP_PAIRS,COST_PAIRS);
   for(unsigned i=0;i<COST_TRIALS;i++)printf("%s{\"baseline_first\":%s,\"baseline_ticks\":%llu,\"instrumented_ticks\":%llu}",i?",":"",cost_trials[i].baseline_first?"true":"false",(unsigned long long)cost_trials[i].baseline_ticks,(unsigned long long)cost_trials[i].instrumented_ticks);

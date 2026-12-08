@@ -58,8 +58,8 @@ func TestReferenceDelphiPaddedInheritedScopeChains(t *testing.T) {
 }
 
 type referenceExceptionOptions struct {
-	typed, nested, inherited, cost, padded, normalOnly bool
-	enduranceSeconds                                   int
+	typed, nested, inherited, cost, padded, normalOnly, allocator bool
+	enduranceSeconds                                              int
 }
 type referenceResourceSample struct {
 	QPC             uint64 `json:"qpc"`
@@ -104,6 +104,10 @@ func TestReferenceDelphiTypedInstrumentedEndurance(t *testing.T) {
 	referenceDelphiExceptionCase(t, referenceExceptionOptions{typed: true, enduranceSeconds: referenceEnduranceSeconds(t)})
 }
 
+func TestReferenceDelphiAllocatorPreservesOwnedBuffers(t *testing.T) {
+	referenceDelphiExceptionCase(t, referenceExceptionOptions{allocator: true})
+}
+
 func TestReferenceDelphiNormalConstructorEndurance(t *testing.T) {
 	referenceDelphiExceptionCase(t, referenceExceptionOptions{normalOnly: true, enduranceSeconds: referenceEnduranceSeconds(t)})
 }
@@ -115,6 +119,10 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	typed, nested, inherited, cost := options.typed, options.nested, options.inherited, options.cost
 	padded := options.padded
 	normalOnly := options.normalOnly
+	allocator := options.allocator
+	if allocator && (typed || nested || inherited || cost || padded || normalOnly || options.enduranceSeconds != 0) {
+		t.Fatal("allocator must be an isolated ordinary case")
+	}
 	endurance := options.enduranceSeconds
 	rva, size, style := uint32(0xa930), uint32(155), uint32(2)
 	returns, unwinds, caught, code, typedExceptions := uint32(100), uint32(100), uint32(104), uint32(0x0eedfade), uint32(0)
@@ -122,11 +130,18 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		rva, size, style = 0x191700, 673, 3
 		returns, unwinds, caught, code, typedExceptions = 200, 0, 0, 0, 104
 	}
+	if allocator {
+		rva, size, style = 0x78b0, 961, 0
+		returns, unwinds, caught, code = 200, 0, 0, 0
+	}
 	entries, filterDepth := uint32(200), uint32(0)
 	if nested {
 		entries, returns, unwinds, caught, filterDepth = 800, 400, 400, 416, 3
 	}
 	baselinePairs, instrumentedPairs := uint32(4), uint32(100)
+	if allocator {
+		baselinePairs = 100
+	}
 	if cost {
 		entries, returns, unwinds, caught = 210, 105, 105, 209
 		baselinePairs, instrumentedPairs = 104, 105
@@ -202,6 +217,8 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			mode = "normal-endurance"
 		}
 		child.Args = append(child.Args, mode, strconv.Itoa(endurance))
+	} else if allocator {
+		child.Args = append(child.Args, "allocator")
 	} else if typed {
 		child.Args = append(child.Args, "worker")
 	} else if nested {
@@ -255,7 +272,11 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.PaddedHandler != padded || plan.InheritedHandler != inherited || !plan.RelocatedHandler || plan.HandlerScopeStyle != style || plan.OriginalHandlerRVA != 0xd7a0 {
+	expectedHandler := uint32(0xd7a0)
+	if allocator {
+		expectedHandler = 0
+	}
+	if plan.PaddedHandler != padded || plan.InheritedHandler != inherited || plan.RelocatedHandler == allocator || plan.HandlerScopeStyle != style || plan.OriginalHandlerRVA != expectedHandler {
 		t.Fatal("reviewed Delphi scopes were not recognized")
 	}
 	if inherited {
@@ -333,6 +354,13 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 		t.Fatal("real Delphi exception flow failed", readErr, waitErr, string(result))
 	}
 	var report struct {
+		Allocator *struct {
+			Allocations    uint32 `json:"allocations"`
+			Frees          uint32 `json:"frees"`
+			RequestedBytes uint64 `json:"requested_bytes"`
+			MaxRequest     uint32 `json:"max_request"`
+			Sizes          uint32 `json:"sizes"`
+		} `json:"allocator,omitempty"`
 		Endurance *referenceEnduranceReport `json:"endurance,omitempty"`
 		Cost      *struct {
 			ClockHz       uint64 `json:"clock_hz"`
@@ -361,6 +389,19 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	}
 	if report.BaselinePairs != baselinePairs || report.InstrumentedPairs != instrumentedPairs || report.Entries != entries || report.Returns != returns || report.Caught != caught || report.Unwinds != unwinds || report.ExceptionCode != code || report.TypedExceptions != typedExceptions || report.NestedFilterDepth != filterDepth {
 		t.Fatal("real Delphi exception counts", report)
+	}
+	if allocator {
+		var requested uint64
+		sizes := []uint64{1, 15, 16, 31, 32, 63, 64, 127, 255, 511, 1024, 2048, 2600, 2601, 4096, 65536}
+		for i := 0; i < 200; i++ {
+			requested += 2 * sizes[i%len(sizes)]
+		}
+		a := report.Allocator
+		if a == nil || a.Allocations != 400 || a.Frees != 400 || a.RequestedBytes != requested || a.MaxRequest != 65536 || a.Sizes != 16 {
+			t.Fatal("allocator ownership/bounds changed", a)
+		}
+	} else if report.Allocator != nil {
+		t.Fatal("unexpected allocator report")
 	}
 	events, err := os.ReadFile(eventPath)
 	if err != nil {
@@ -490,14 +531,21 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			}
 			output = filepath.Join(filepath.Dir(output), "reference-delphi-chain-"+kind+".json")
 		}
+		if allocator {
+			output = filepath.Join(filepath.Dir(output), "reference-delphi-allocator.json")
+		}
+		fingerprint := referenceExceptionFingerprint
+		if allocator {
+			fingerprint = ""
+		}
 		evidence := struct {
 			Version            int                      `json:"version"`
 			ImageSHA           string                   `json:"image_sha256"`
-			HandlerFingerprint string                   `json:"handler_fingerprint"`
+			HandlerFingerprint string                   `json:"handler_fingerprint,omitempty"`
 			ProcedureRVA       uint32                   `json:"procedure_rva"`
 			Result             any                      `json:"result"`
 			Metrics            instrumentation.Snapshot `json:"metrics"`
-		}{1, imageSHA, referenceExceptionFingerprint, rva, report, snapshot}
+		}{1, imageSHA, fingerprint, rva, report, snapshot}
 		data, err := json.MarshalIndent(evidence, "", "  ")
 		if err != nil {
 			t.Fatal(err)
@@ -534,6 +582,9 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 			if normalOnly {
 				name = "reference-delphi-endurance-normal-metrics.ndjson"
 			}
+		}
+		if allocator {
+			name = "reference-delphi-allocator-metrics.ndjson"
 		}
 		if err := os.WriteFile(filepath.Join(filepath.Dir(output), name), metrics.Bytes(), 0600); err != nil {
 			t.Fatal(err)

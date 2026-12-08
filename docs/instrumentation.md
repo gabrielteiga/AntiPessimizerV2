@@ -1460,3 +1460,28 @@ Os testes compartilham 160 variantes ×18 entradas (2880 vetores) entre CPU Linu
 ms_abi e Windows, incluindo scans forward/reverse, caminhos alternativos por SHR,
 contadores mascarados e comparações de carry e de todos os bytes (até 128 KiB).
 Permanecem também os 4096 programas/vetores gerados com modelo independente.
+
+
+### Ensaio do alocador original em processo isolado
+
+O caso `TestReferenceDelphiAllocatorPreservesOwnedBuffers` usa a DLL fixada,
+inicializa o RTL e espera o término da worker original antes de medir. Confere
+os três ponteiros da tabela em RVA1a8c78: alocação78b0, liberação7c80 e
+realocação7ea0. A liberação sempre usa o par dessa tabela; não usa o heap do CRT.
+Não substitui o alocador ativo nem modifica o código original em memória.
+
+O protocolo exige100pares originais e100pares relocados, duas alocações por par,
+em16tamanhos de1a65536bytes. Mantém dois buffers vivos simultaneamente, confere
+alinhamento, memória RW, ausência de sobreposição e todos os bytes escritos.
+Após liberar um, confere o conteúdo do outro antes de liberá-lo. Exige400alocações
+e400liberações bem-sucedidas, inclusive baseline, sem tocar novamente em memória
+liberada. A versão instrumentada deve produzir200entradas/retornos, zero unwinds
+e métricas completas com calls/tempos/médias pelo núcleo Go.
+
+O adaptador de teste separa esse plano sem handler de linguagem dos cenários de
+scopes Delphi. Confere o unwind copiado contra a tabela nativa carregada, o
+thunk e o descriptor simples; versões corrompidas de ID/prólogo são recusadas.
+Relatórios próprios `reference-delphi-allocator.json` e métricas NDJSON são
+salvos na CI. Os testes Linux verificam a tabela do arquivo fixado; execução e
+ownership dependem do Windows. O caso é finito, de uma thread, sem alegar todos
+os caminhos do alocador, endurance ou certificação de Delphi10.4.
