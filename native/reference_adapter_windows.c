@@ -21,6 +21,25 @@ AP_API BOOL APReferenceValidatePlan(uintptr_t image,uintptr_t memory,uint32_t by
     return valid;
 }
 
+/* Plain allocator plan: no source-language descriptor may be smuggled in.
+ * The parent pins the release SHA and plans the exact 961-byte routine. */
+AP_API BOOL APReferenceValidateAllocatorPlan(uintptr_t image,uintptr_t memory,uint32_t bytes,const RUNTIME_FUNCTION *functions,uint32_t source_rva,uint32_t source_size){
+    if(hooks.memory || !image || !memory || !functions || bytes<16 || bytes>8192 || source_rva!=0x78b0 || source_size!=961)return FALSE;
+    RUNTIME_FUNCTION body=functions[1];
+    if(body.BeginAddress!=512 || body.EndAddress>bytes || body.EndAddress<=body.BeginAddress || body.UnwindData%4 || (uint64_t)body.UnwindData+4>bytes)return FALSE;
+    unsigned char *info=(unsigned char *)memory+body.UnwindData;
+    uint32_t n=4+((info[2]+1)&~1)*2;
+    if(info[0]!=17 || (uint64_t)body.UnwindData+n+12>bytes)return FALSE;
+    DWORD64 original_base=0;
+    RUNTIME_FUNCTION *original=RtlLookupFunctionEntry(image+source_rva,&original_base,NULL);
+    if(!original || original_base!=image || original->BeginAddress!=source_rva || original->EndAddress!=(uint64_t)source_rva+source_size)return FALSE;
+    const unsigned char *source_info=(const unsigned char *)(image+original->UnwindData);
+    uint32_t source_bytes=4+((source_info[2]+1)&~1)*2;
+    if(source_info[0]!=1 || source_bytes!=n || memcmp(source_info+1,info+1,n-1))return FALSE;
+    uint32_t thunk=hook_u32(info+n);
+    return (uint64_t)thunk+14<=bytes && !memcmp((void *)(memory+thunk),"\xff\x25\0\0\0\0",6) && hook_u64((void *)(memory+thunk+6))==(uintptr_t)function_unwind && hook_u32(info+n+4)==17 && hook_u32(info+n+8)==0;
+}
+
 /* Synchronous, single-thread test capture. It uses the production callbacks,
  * physical frame tracking, bounded rings and batch writer, without a worker or
  * installer. The public launcher continues to own only its selected EXE. */
