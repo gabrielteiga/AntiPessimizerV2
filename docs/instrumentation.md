@@ -1393,7 +1393,7 @@ MOVZX, pode reduzir esse intervalo se nenhum salto/landing ignora a comparação
 As rotinas fixadas38f70,3db00,14fe60,172010 têm agora provas estáticas e o corpus
 passa a 8.655/8.777 planos comuns,113 folhas pequenas e523 scopes;78b0 continua recusada.
 Isso não amplia a contagem de rotinas Delphi efetivamente executadas. Os testes
-comparam carry e todos os 8192 bytes do bitset em 56 variantes e 14 índices, com clones
+comparam carry e todos os 8192 bytes do bitset em 104 variantes e 16 índices, com clones
 originais/modelos independentes. O corpus de 4.096 programas/vetores também usa
 bitsets de 32 bytes sob helpers que clobberam estado volátil/MXCSR.
 
@@ -1402,3 +1402,24 @@ compilador C para validar a convenção Win64, seis argumentos e retorno. Memór
 de código é RX e dados RW; cada caso tem deadline e isolamento de processo.
 Esse oráculo requer `cc` e não verifica SEH, tabelas dinâmicas Windows, símbolos
 ou Delphi. Os testes Windows equivalentes continuam obrigatórios no SHA exato.
+
+
+### Índices produzidos por BSF/BSR com zero excluído
+
+Um scan de bits pode produzir o índice estático se a entrada zero for excluída
+por TEST/CMP zero/AND e JE imediatamente antes do scan, ou por JE imediatamente
+após o próprio BSF/BSR. O salto deve passar além do acesso ao bitset; o resultado
+indefinido do scan de zero nunca é usado para calcular um endereço autorizado.
+A prova considera no máximo 32 instruções, preserva aliases parciais do índice e
+recusa chamadas, alterações implícitas, operações desconhecidas e entradas de
+branches/handlers no interior da região comprovada. Operações explícitas em
+outros registradores e branches que saem dessa região podem permanecer.
+
+O índice fica entre 0 e 15/31/63 conforme o destino do scan; o acesso ainda
+protege o word inteiro e os intervalos de código/patches selecionados. A prova
+reconhece o primeiro BTR no alocador original RVA78b0 (AND/JE/BSF EAX,ESI), mas
+seu segundo caminho em7c06 mistura produtores e continua recusado. A contagem
+estática permanece8655, sem afirmar execução desse alocador ou suporte geral a
+fluxos de índices. O corpus CPU/Windows acrescenta scans forward/reverse,
+guards antes/depois, larguras16/32/64 e as quatro operações de bits. São1.664
+vetores (104variantes ×16entradas), além dos4.096 casos gerados existentes.

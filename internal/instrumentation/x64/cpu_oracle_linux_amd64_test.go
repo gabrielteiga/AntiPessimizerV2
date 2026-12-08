@@ -141,7 +141,7 @@ func TestBitStringsMatchCPUDataAndCarryThroughWin64CallingConvention(t *testing.
 	for _, c := range bitStringCPUCases() {
 		t.Run(fmt.Sprintf("%d-%s-%x", c.width, c.mode, c.opcode), func(t *testing.T) {
 			runCPUOracle(t, path, 65536, bitStringCPUInputs(), func(base, pool uint64) cpuOracleProgram {
-				code := makeBitStringProgram(c.width, c.producer, c.mode == "guard-word", c.opcode, base, pool, []byte{0xc3}).code
+				code := bitStringProgramForCase(c, base, pool)
 				initial := bitStringCPUData()
 				return cpuOracleProgram{code, initial, func(args [6]uint64) (uint64, []byte) {
 					return bitStringCPUExpected(initial, c.mode, c.width, c.opcode, args[0])

@@ -37,7 +37,7 @@ func TestNativeMultiwordBitStringsPreserveCarryAndMemory(t *testing.T) {
 					t.Fatal("write", err, n)
 				}
 			}
-			code := makeBitStringProgram(c.width, c.producer, c.mode == "guard-word", c.opcode, uint64(memory), uint64(pool), []byte{0xc3}).code
+			code := bitStringProgramForCase(c, uint64(memory), uint64(pool))
 			plan, err := BuildLeaf(code, uint64(memory), uint64(clone), uint64(helper), uint64(helper), 1)
 			if err != nil {
 				t.Fatal(err)

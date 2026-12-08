@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -154,12 +155,19 @@ func bitStringCPUCases() []bitStringCPUCase {
 			}
 		}
 	}
+	for _, width := range []int{16, 32, 64} {
+		for _, mode := range []string{"scan-forward-before", "scan-reverse-before", "scan-forward-after", "scan-reverse-after"} {
+			for _, opcode := range []byte{0xa3, 0xab, 0xb3, 0xbb} {
+				cases = append(cases, bitStringCPUCase{width: width, mode: mode, opcode: opcode})
+			}
+		}
+	}
 	return cases
 }
 
 func bitStringCPUInputs() [][6]uint64 {
 	var inputs [][6]uint64
-	for _, v := range []uint64{0, 1, 15, 31, 63, 64, 127, 255, 256, 32767, 32768, 65535, 65536, ^uint64(0)} {
+	for _, v := range []uint64{0, 1, 15, 31, 63, 64, 127, 255, 256, 32767, 32768, 65535, 65536, 1 << 31, 1 << 63, ^uint64(0)} {
 		inputs = append(inputs, [6]uint64{v})
 	}
 	return inputs
@@ -179,6 +187,9 @@ func bitStringCPUData() []byte {
 }
 
 func bitStringCPUExpected(initial []byte, mode string, width int, opcode byte, input uint64) (uint64, []byte) {
+	if strings.HasPrefix(mode, "scan-") {
+		return scannedBitStringExpected(initial, bitStringCPUCase{width: width, mode: mode, opcode: opcode}, input)
+	}
 	data := bytes.Clone(initial)
 	index := input & 255
 	if mode == "zero-word" || mode == "zero-word32" || mode == "guard-word" || mode == "mask-word" {
