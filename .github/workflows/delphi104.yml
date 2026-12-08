@@ -10,7 +10,8 @@ on:
         default: 0
 concurrency:
   group: delphi104-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve a real licensed build/endurance run; only queued candidates may be superseded.
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

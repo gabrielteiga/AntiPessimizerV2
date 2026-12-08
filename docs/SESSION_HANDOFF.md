@@ -39,31 +39,42 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main conferida e próximo bloco
 
-Main integrada até **#133**, SHA `60583d038452506003baa002f7616cc1383a5f7a`,
-árvore `ee9785fe92822408ae9557dc79d0227f14d434d6`, igual ao head aprovado
-`62c1185735e9d676ce336957b3bd755798c7a86b`. Cinco checks passaram: Go48066711100,
-owner48066710862/48066642624. Pós-merge Go48067700147 iniciado; reconsultar.
-#132 também aprovado no head exato7d6a5d5, mergee93646d e pós-mergeGo48066483435,
-owner48066483259 success. Não reaplicar #126–#133.
+Main integrada até **#134**, SHA `8ebe12d4483497a791475ed3a89669b8e5bcfd47`,
+árvore `afab4fe8daaff8923807784f471a4a620b37626d`, igual ao head aprovado
+`73d0e0be0df872fff2b8dff2f14b6f8d884d119f`. Cinco checks passaram: Go48083737248,
+owner48083737148/48083642874. Pós-merge Go48084805489 iniciado; reconsultar.
+#133 já tinha pós-merge Go48067700147 e owner48067699580 aprovados; #132 também
+aprovado em Go48066483435/owner48066483259. Não reaplicar #126–#134.
 
-#132: AND/MOVZX byte/word e aliases32→64, guard CMP/JA conferido,
-intervalo inteiro até8192bytes. Corpus **8655/8777** planos comuns,113 folhas
-pequenas e523 scopes. Novos RVAs estáticos38f70/3db00/14fe60/172010;78b0 recusada.
-Resultados longos e hashes integrados. Credencial Git voltou em08/12;
-helper local `!gh auth git-credential`. Não repetir pedido se autenticação válida.
+#134 prova todos os predecessores de um acesso estático de bits, unindo o maior
+limite. AND/MOVZX e SHR imediato com máscara real de contador, alias32→64,
+BSF/BSR com zero excluído em cada caminho. Entradas/resumes desconhecidos,
+calls, implicit/partial writes e ciclos sem definição comprovada são recusados.
+Orçamento de256instruções, índice até1048575, span inteiro até128KiB. Não aloca
+esse bitset; o limite serve à análise de sobreposição. Bytes executados intactos.
 
-#133: BSF/BSR com entrada zero excluída por TEST/CMP/AND+JE antes ou JE logo
-após scan; índice preservado por até32instruções e nenhum branch/landing
-interior. Calls/implicit writes/aliases parciais invalidam prova. O primeiro BTR
-do alocador78b0 tem prova isolada; seu segundo caminho com merges continua
-recusado. Corpus estático permanece8655. Casos CPU/Windows agora104×16
-(1664vetores) mais4096gerados; carry e8192bytes comparados. Local race x64 com
-DLL fixada, suíte Go completa/vet e cross-vet/build Windows passaram; execução
-Windows efetiva passou na CI do SHA aprovado. Não é certificação de compiler.
+RVA78b0 aceita estaticamente ambos os BTR: o segundo une SHR EDX,13 (até524287)
+e BSF EDX,EAX não zero (até31). Não executar o alocador sem prova de estado.
+Contagem estática **8656/8777**,113 folhas pequenas,523 scopes; não ampliar a
+contagem das26rotinas realmente executadas. Restam8 rotinas comuns fora desse
+subconjunto além das113 folhas que usam seleção pequena explícita.
 
-Artefatos#132 extraídos em `/workspace/work/evidence/reference-delphi-48065499494`:
-2600 pares de26rotinas; catch200/100/100 (entradas/retornos/unwinds), typed200/200/0
-com104EReadError, nested800/400/400 e zero frames abertos/abandonados/incompletude.
+Corpus CPU/Windows:160 variantes ×18 índices=2880 vetores, carry e até128KiB
+comparados por inteiro, mais4096gerados. Windows executou as160variantes,
+incluindo8grandes, e o modelo gerado; nenhum teste enfraquecido. Oracle C Linux
+isolado mapeia256KiB com código RX/dados RW, sem prova SEH/Delphi. Testes locais
+Go/vet/race x64 com DLL fixada e cross-vet/build Windows passaram. README agora
+explicita `cc`/ms_abi nos testes Linux amd64; apps continuam sem CGO.
+
+Worktree integrado `AntiPessimizerV2-merged-bit-indices`, branch
+`feat/prove-bit-index-joins`. Main local ainda pode precisar de fast-forward.
+Preservar todos os worktrees. Credencial Git voltou em08/12; helper
+`!gh auth git-credential`, não repetir pedido se autenticação válida.
+
+Artefatos#132 em `/workspace/work/evidence/reference-delphi-48065499494`:
+2600 pares de26rotinas; catch200/100/100, typed200/200/0 com104EReadError,
+nested800/400/400 e zero frames abertos/abandonados/incompletude. Scopes herdados
+e padding do#128 preservam todos os bytes executáveis e exigem APHOOKK.
 
 ## Endurance concluída, evidência e limites
 
@@ -99,18 +110,22 @@ metadados derivados, não emissão de compilador. APHOOKK, sem saves locais Delp
 
 ## PR #61: aceitação licenciada, ainda draft
 
-Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`,
-sincronizada em08/12 com main#133 (merge60583d0) em um push consolidado.
-Consultar SHA atual desta branch e os checks remotos; somente seis arquivos
-próprios diferem da main (workflow, dois scripts de aceitação, fixture/README e
-esta retomada). Manter draft até aprovação de TODOS os checks do SHA exato.
+Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`, sincronizada
+com main#134 num push consolidado. Consultar SHA atual e checks remotos; seis
+arquivos de aceitação próprios diferem da main. Manter draft até TODOS os
+checks do SHA exato, inclusive licenciado, passarem; conferir CI pós-merge.
 
-Antes de sincronizar, head2708ac1625207cf723ca3812b890df5d8275cd2d tinha os cinco
-checks públicos aprovados e run licenciado47920034484/job146980237553 em queued,
-runner vazio e zero steps. Nenhuma execução licenciada real foi interrompida.
-O push consolidado solicita novos checks públicos e um novo run licenciado;
-reconsultar o head e a fila, sem confundir cancelamento de candidato antigo com
-falha de compilação. Não sincronizar de novo sem entrega nova ou falha real.
+Antes da atualização, headc9e277d96f8b3d5789d1a2ebe0abbdc22f96212b tinha cinco
+checks públicos aprovados (Go48067898207, owner48067898155/48067891195).
+Run48067891587/job147482636751 continuava queued, runner vazio, zero steps.
+Nenhuma execução real foi interrompida. O workflow licenciado agora usa
+`cancel-in-progress: false` para preservar uma execução efetiva mesmo quando
+chega candidato novo; só a fila pode substituir candidatos pendentes. O head
+novo continua exigindo execução própria. Não atribuir aceitação de um SHA a outro.
+
+Histórico consultado não tinha artefatos próprios licenciados disponíveis;
+inventário de runners retornou403 e não prova inexistência. Não repetir sync
+sem entrega nova/falha real. A descrição do PR guarda head, links e status.
 
 Exige [self-hosted, windows, x64, delphi-10-4], RAD Studio/dcc64 34.0, MSBuild e
 MinGW. Ambiente Cloud sem segredo/conexão desse runner; inventário 403 não prova

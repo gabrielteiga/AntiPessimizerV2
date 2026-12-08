@@ -140,3 +140,9 @@ repetições conforme o roteiro da Fase 0.
 Este projeto fornece um alvo real e verificável. Não contém JCL, DLL injetada,
 hooks nem o profiler. A inspeção do AntiPessimizer está registrada em
 `docs/phase0/antipessimizer-reference.md` no repositório principal.
+
+
+Atualizações da branch preservam um ensaio licenciado que já esteja executando;
+apenas candidatos ainda pendentes podem ser substituídos na fila. A evidência
+de um SHA anterior não aprova o head novo: cada candidato precisa concluir seus
+próprios checks, incluindo compilação e endurance licenciadas.

@@ -8,7 +8,7 @@ ETW e lançamento instrumentado com contagens reais de chamadas, tempos e média
 
 ## Estado atual
 
-Revisado em 7 de dezembro de 2026.
+Revisado em 8 de dezembro de 2026.
 
 | Capacidade | Implementação e evidência |
 |---|---|
@@ -229,7 +229,8 @@ de TDS externo. [Formato, evidência e limites](docs/td32.md).
 
 ## Desenvolvimento e validação
 
-Go 1.27.4; apps sem CGO. A DLL adaptadora usa GCC/MinGW, compilada e distribuída
+Go 1.27.4; apps sem CGO. Em Linux amd64, os testes do oráculo de CPU exigem
+`cc` (GCC/Clang com `ms_abi`); isso não habilita o produto Windows no Linux. A DLL adaptadora usa GCC/MinGW, compilada e distribuída
 com os avisos dos runtimes. Windows x64 é o alvo; Linux valida o núcleo portável.
 As mudanças são agrupadas por funcionalidade completa, com testes antes do merge.
 
