@@ -146,3 +146,19 @@ Atualizações da branch preservam um ensaio licenciado que já esteja executand
 apenas candidatos ainda pendentes podem ser substituídos na fila. A evidência
 de um SHA anterior não aprova o head novo: cada candidato precisa concluir seus
 próprios checks, incluindo compilação e endurance licenciadas.
+
+
+A fixture UTF-8 com BOM inclui o identificador Pascal `AçãoÁrvore`. Cada sessão
+normal exige resultado122 para argumento7 e registra seu endereço no campo ASCII
+`UnicodeHotspot`. O ensaio licenciado exige esse nome no catálogo, RVA observado
+sob ASLR, linha original e uma chamada instrumentada na thread principal, além
+do fallback NoSymbols no seu próprio endereço. Salva catálogos/resolver/stderr
+antes das assertions e métricas Unicode separadas. Isso está preparado para o
+runner licenciado; não é apresentado como compilação já executada no Linux.
+
+
+O job público `report-contract` executa `scripts/test-delphi104-contract.ps1`
+sem Delphi: verifica BOM/identificador Unicode e o leitor TSV com caso válido,
+checksum/thread Unicode incorretos, resultado ausente, TIDs paralelos iguais,
+compilador errado e checksum de worker alterado. O job licenciado depende desse
+contrato; sua aprovação não substitui compilar/executar o EXE real.

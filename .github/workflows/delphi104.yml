@@ -15,7 +15,19 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  report-contract:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify exact candidate and owned report contracts without Delphi
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '${{ github.sha }}') { throw 'Unexpected report-contract candidate.' }
+          ./scripts/test-delphi104-contract.ps1
   verify-delphi104:
+    needs: report-contract
     runs-on: [self-hosted, windows, x64, delphi-10-4]
     timeout-minutes: 300
     steps:
@@ -74,6 +86,12 @@ jobs:
             ${{ runner.temp }}/ap-delphi104/baseline.tsv
             ${{ runner.temp }}/ap-delphi104/instrumented.tsv
             ${{ runner.temp }}/ap-delphi104/metrics.ndjson
+            ${{ runner.temp }}/ap-delphi104/unicode-catalog.json
+            ${{ runner.temp }}/ap-delphi104/unicode-catalog-stderr.txt
+            ${{ runner.temp }}/ap-delphi104/unicode-symbols-resolution.json
+            ${{ runner.temp }}/ap-delphi104/unicode-symbols-stderr.txt
+            ${{ runner.temp }}/ap-delphi104/unicode-instrumented.tsv
+            ${{ runner.temp }}/ap-delphi104/unicode-metrics.ndjson
             ${{ runner.temp }}/ap-delphi104/exception-baseline.tsv
             ${{ runner.temp }}/ap-delphi104/exception-instrumented.tsv
             ${{ runner.temp }}/ap-delphi104/exception-metrics.ndjson

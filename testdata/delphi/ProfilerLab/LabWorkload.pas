@@ -1,4 +1,4 @@
-unit LabWorkload;
+﻿unit LabWorkload;
 
 interface
 
@@ -68,6 +68,12 @@ begin
     State := State xor (State shl 5);
   end;
   Result := State;
+end;
+
+// Retained as a real Unicode identifier in the compiler's TD32 output.
+function AçãoÁrvore(Value: Integer): UInt64;
+begin
+  Result := UInt64(Value) * 17 + 3;
 end;
 
 function CPUHotspotB(Iterations: Integer): UInt64;
@@ -418,7 +424,7 @@ var
   Iterations, WaitMS, I, Value: Integer;
   Option, ReportPath: string;
   Log: TLabLog;
-  SingleA, SingleB, ParallelA, ParallelB, Unused: UInt64;
+  SingleA, SingleB, ParallelA, ParallelB, Unused, UnicodeResult: UInt64;
 begin
   Iterations := DefaultIterations;
   WaitMS := 10000;
@@ -493,7 +499,11 @@ begin
       ';module_base=0x' + IntToHex(UInt64(GetModuleHandle(nil)), 16) +
       ';CPUHotspotA=0x' + IntToHex(UInt64(NativeUInt(@CPUHotspotA)), 16) +
       ';CPUHotspotB=0x' + IntToHex(UInt64(NativeUInt(@CPUHotspotB)), 16) +
+      ';UnicodeHotspot=0x' + IntToHex(UInt64(NativeUInt(@AçãoÁrvore)), 16) +
       ';compiler=' + FloatToStr(CompilerVersion) + ';wait_ms=' + IntToStr(WaitMS));
+    UnicodeResult := AçãoÁrvore(7);
+    CheckEqual('unicode routine', UnicodeResult, 122);
+    Log.Emit('unicode_result', 'unicode', 'main', 1, UnicodeResult);
     WaitHotspot(Cardinal(WaitMS));
     Log.Emit('phase_begin', 'idle', 'main', 0, 0);
     WaitHotspot(2000);

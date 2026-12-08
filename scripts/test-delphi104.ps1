@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Output)
+﻿param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -15,6 +15,8 @@ $cases = @(
     @{ Worker = 'A'; Symbol = 'CPUHotspotA'; Checksum = '269958183'; Phase = 'cpu_a' },
     @{ Worker = 'B'; Symbol = 'CPUHotspotB'; Checksum = '429183498'; Phase = 'cpu_b' }
 )
+
+$resolutionCases = @($cases) + @(@{ Symbol = 'UnicodeHotspot' })
 
 function Read-LabReport([string]$Path) {
     $rows = @(Import-Csv -Path $Path -Delimiter "`t")
@@ -46,7 +48,12 @@ function Read-LabReport([string]$Path) {
     }
     $parallel = @($workers | Where-Object phase -eq 'parallel')
     if ($parallel[0].tid -eq $parallel[1].tid) { throw 'Delphi parallel workers share a TID.' }
-    return @{ Tags = $tags; Workers = $workers; PID = [uint32]$begin[0].pid }
+    $unicode = @($rows | Where-Object event -eq 'unicode_result')
+    if ($unicode.Count -ne 1 -or $unicode[0].checksum -ne '122' -or $unicode[0].iterations -ne '1' -or
+        $unicode[0].pid -ne $begin[0].pid -or $unicode[0].tid -ne $begin[0].tid) {
+        throw "Invalid Unicode workload result: $Path"
+    }
+    return @{ Tags = $tags; Workers = $workers; PID = [uint32]$begin[0].pid; TID = [uint32]$begin[0].tid }
 }
 
 function Read-ExceptionReport([string]$Path) {
@@ -98,7 +105,7 @@ try {
     $inProbe = Join-Path $Output 'instrument.exe'
     # Use the actual addresses from the second executable, not the Symbols RVA.
     $noSymbolsArgs = @('--source', '--image', $noSymbolsImage, '--base', $noSymbols.Tags['module_base'])
-    foreach ($case in $cases) { $noSymbolsArgs += $noSymbols.Tags[$case.Symbol] }
+    foreach ($case in $resolutionCases) { $noSymbolsArgs += $noSymbols.Tags[$case.Symbol] }
     $noSymbolsText = & $resolver @noSymbolsArgs 2> (Join-Path $Output 'no-symbols-stderr.txt')
     $resolveExit = $LASTEXITCODE
     $noSymbolsText | Set-Content (Join-Path $Output 'no-symbols-resolution.json') -Encoding utf8
@@ -106,13 +113,13 @@ try {
     $fallback = ($noSymbolsText -join "`n") | ConvertFrom-Json
     # An empty TD32 carrier is allowed: it must not invent procedures or lines.
     if ($fallback.procedure_count -ne 0 -or
-        @($fallback.resolutions).Count -ne $cases.Count) {
+        @($fallback.resolutions).Count -ne $resolutionCases.Count) {
         throw 'The NoSymbols executable unexpectedly resolves procedures or has missing observations.'
     }
     $noSymbolsBase = [Convert]::ToUInt64($noSymbols.Tags['module_base'].Substring(2), 16)
-    for ($index = 0; $index -lt $cases.Count; $index++) {
+    for ($index = 0; $index -lt $resolutionCases.Count; $index++) {
         $row = $fallback.resolutions[$index]
-        $address = [Convert]::ToUInt64($noSymbols.Tags[$cases[$index].Symbol].Substring(2), 16)
+        $address = [Convert]::ToUInt64($noSymbols.Tags[$resolutionCases[$index].Symbol].Substring(2), 16)
         if (!$row.in_image -or $address -lt $noSymbolsBase -or $row.PSObject.Properties['source'] -or
             $row.location.status -ne 'unknown' -or $row.location.reason -ne 'no_symbol' -or
             $row.location.module_id -ne "sha256:$($manifest.no_symbols_image_sha256)" -or
@@ -205,6 +212,62 @@ try {
             }
         }
     }
+    # Compile and resolve an actual Unicode identifier; synthetic names do not
+    # establish which component-length convention the target compiler emits.
+    $unicodeName = 'LabWorkload.AçãoÁrvore'
+    $unicodeArgs = @('--image', $image, '--unit', 'LabWorkload', '--procedure', $unicodeName)
+    $unicodeText = & $inProbe @unicodeArgs --list --check 2> (Join-Path $Output 'unicode-catalog-stderr.txt')
+    $unicodeExit = $LASTEXITCODE
+    $unicodeText | Set-Content (Join-Path $Output 'unicode-catalog.json') -Encoding utf8
+    if ($unicodeExit -ne 0) { throw 'Unicode Delphi catalog preflight failed.' }
+    $unicodeCatalog = ($unicodeText -join "`n") | ConvertFrom-Json
+    if (@($unicodeCatalog.procedures).Count -ne 1 -or @($unicodeCatalog.checks).Count -ne 1 -or
+        @($unicodeCatalog.checks | Where-Object plan_supported -ne $true).Count -ne 0 -or
+        $unicodeCatalog.image_id -ne $catalog.image_id -or $unicodeCatalog.procedures[0].name -ne $unicodeName) {
+        throw 'Unicode Delphi procedure did not resolve with its expected name and supported plan.'
+    }
+    $unicodeAddress = [Convert]::ToUInt64($baseline.Tags['UnicodeHotspot'].Substring(2), 16)
+    $unicodeProcedure = $unicodeCatalog.procedures[0]
+    if ($unicodeAddress -lt $baseAddress -or $unicodeAddress - $baseAddress -ne $unicodeProcedure.rva) {
+        throw 'Unicode Delphi catalog RVA differs from its observed ASLR address.'
+    }
+    $unicodeResolveArgs = @('--source', '--image', $image, '--base', $baseText)
+    for ($offset = 0; $offset -lt [Math]::Min(256, [int]$unicodeProcedure.size); $offset++) {
+        $unicodeResolveArgs += ('0x{0:x16}' -f [uint64]($unicodeAddress + $offset))
+    }
+    $unicodeResolvedText = & $resolver @unicodeResolveArgs 2> (Join-Path $Output 'unicode-symbols-stderr.txt')
+    $unicodeExit = $LASTEXITCODE
+    $unicodeResolvedText | Set-Content (Join-Path $Output 'unicode-symbols-resolution.json') -Encoding utf8
+    if ($unicodeExit -ne 0) { throw 'Cannot resolve Unicode Delphi source.' }
+    $unicodeResolved = ($unicodeResolvedText -join "`n") | ConvertFrom-Json
+    $unicodeSource = $unicodeResolved.resolutions | Where-Object {
+        $_.in_image -and $_.location.procedure -eq $unicodeName -and $_.PSObject.Properties['source'] -and
+        $_.source.line -gt 0 -and [IO.Path]::GetFileName($_.source.file) -eq 'LabWorkload.pas'
+    } | Select-Object -First 1
+    if (!$unicodeSource) { throw 'Missing original Unicode Delphi procedure/source line.' }
+    $unicodeReport = Join-Path $Output 'unicode-instrumented.tsv'
+    $unicodeArchive = Join-Path $Output 'unicode-metrics.ndjson'
+    & $inProbe @unicodeArgs --dll (Join-Path $adapter 'AntiPessimizerNative.dll') --output $unicodeArchive `
+        --arg=--iterations --arg=1000 --arg=--wait-ms --arg=0 --arg=--report "--arg=$unicodeReport"
+    if ($LASTEXITCODE -ne 0) { throw 'Unicode Delphi instrumented run failed.' }
+    $unicodeTarget = Read-LabReport $unicodeReport
+    $unicodeLast = Get-Content $unicodeArchive | Select-Object -Last 1 | ConvertFrom-Json
+    $unicodeRows = @($unicodeLast.metrics.procedures)
+    if ($unicodeLast.source -ne 'native-hook' -or $unicodeLast.clock -ne 'qpc' -or
+        $unicodeLast.target.pid -ne $unicodeTarget.PID -or
+        $unicodeLast.metrics.clock_frequency_hz -ne $unicodeTarget.Tags['qpc_frequency'] -or
+        $unicodeLast.metrics.incomplete -or $unicodeLast.metrics.open_call_count -ne 0 -or
+        $unicodeLast.metrics.abandoned_call_count -ne 0 -or
+        ($unicodeLast.PSObject.Properties['native_lost_event_count'] -and [uint64]$unicodeLast.native_lost_event_count -ne 0) -or
+        $unicodeRows.Count -ne 1 -or $unicodeRows[0].procedure -ne $unicodeName -or
+        $unicodeRows[0].module_id -ne $catalog.image_id -or $unicodeRows[0].thread_id -ne $unicodeTarget.TID -or
+        $unicodeRows[0].call_count -ne 1 -or $unicodeRows[0].unwound_call_count -ne 0 -or
+        [uint64]$unicodeRows[0].inclusive_ticks -eq 0 -or $unicodeRows[0].exclusive_ticks -ne $unicodeRows[0].inclusive_ticks) {
+        throw 'Unicode Delphi call/name/thread/timing changed or capture is incomplete.'
+    }
+    $manifest['unicode_procedure'] = @{ procedure = $unicodeName; rva = $unicodeProcedure.rva; source_line = $unicodeSource.source.line; call_count = 1 }
+    $manifest | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $Output 'manifest.json') -Encoding utf8
+
     $exceptionBaseline = Join-Path $Output 'exception-baseline.tsv'
     & $image --exception-report $exceptionBaseline
     if ($LASTEXITCODE -ne 0) { throw 'The original Delphi EXE failed its nested exception run.' }
