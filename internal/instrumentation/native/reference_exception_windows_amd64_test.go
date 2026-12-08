@@ -355,10 +355,11 @@ func referenceDelphiExceptionCase(t *testing.T, options referenceExceptionOption
 	}
 	var report struct {
 		Allocator *struct {
-			Allocations, Frees uint32
-			RequestedBytes     uint64 `json:"requested_bytes"`
-			MaxRequest         uint32 `json:"max_request"`
-			Sizes              uint32
+			Allocations    uint32 `json:"allocations"`
+			Frees          uint32 `json:"frees"`
+			RequestedBytes uint64 `json:"requested_bytes"`
+			MaxRequest     uint32 `json:"max_request"`
+			Sizes          uint32 `json:"sizes"`
 		} `json:"allocator,omitempty"`
 		Endurance *referenceEnduranceReport `json:"endurance,omitempty"`
 		Cost      *struct {

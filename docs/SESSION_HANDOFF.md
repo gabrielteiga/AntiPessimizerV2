@@ -91,8 +91,13 @@ Novo verificador de plano simples compara unwind original carregado, thunk,
 ID/kind; rejeita ID/prólogo corrompidos sem alterar testes de scopes existentes.
 Artefatos allocator JSON/NDJSON separados e coleta na CI. Teste portável confere
 trio no arquivo fixado; MinGW strict/O1/O2, suíteGo/vet e cross-vet/build passaram.
-**Execução Windows ainda pendente do novo PR**: não anunciar resultado/ownership
-comprovado antes de passar. Não é versão do compilador ou ensaio prolongado.
+PR#135, primeiro head534d07b: Windows executou o caso com400alloc/free,
+1897178bytes solicitados,200entradas/retornos,0unwinds/capturas e métricas completas
+(10MHz). Artefato16181000513/run48088307263 em
+`/workspace/work/evidence/reference-delphi-48088307263`; JSON SHA
+05975b9dbde2dbcffdebac394616480195c8da5d06bee8a30ba8b5a244d70062.
+Ajuste final mantém os nomes JSON do protocolo allocator em minúsculas; requer
+novos checks no head exato antes de merge. Não é compilador ou ensaio prolongado.
 
 ## Endurance concluída, evidência e limites
 
