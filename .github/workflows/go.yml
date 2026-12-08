@@ -94,6 +94,8 @@ jobs:
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-metrics.ndjson
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-typed.json
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-typed-metrics.ndjson
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-endurance-normal.json
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-endurance-normal-metrics.ndjson
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-endurance-worker.json
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-endurance-worker-metrics.ndjson
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-endurance.json

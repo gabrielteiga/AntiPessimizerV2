@@ -1,6 +1,6 @@
 # Plano e estado de implementação
 
-Atualizado em 1 de dezembro de 2026. O alvo é **Delphi 10.4, Windows 10/11 x64**
+Atualizado em 8 de dezembro de 2026. O alvo é **Delphi 10.4, Windows 10/11 x64**
 (Intel ou AMD). Linux valida o núcleo portável. O README é a entrada de uso;
 este documento organiza as entregas e os critérios que ainda faltam.
 
@@ -66,7 +66,7 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    e saltos por registradores voláteis para destinos estáticos já aceitam epílogos ADD/LEA e POPs
    conferidos. Literais MOV r64,imm64 (exceto RSP) e cargas/stores do acumulador com moffs64 marcados com DIR64 seguem a base carregada, incluindo registradores preservados em frames verificados; campos de relocação não comprovados são recusados. Sem frame, duas cargas estáticas por LEA/MOV e CMOV permitem escolher entre entradas
    selecionadas. Uma tabela interna de ponteiros `DIR64` admite índices
-   conferidos. Outros formatos de tabelas, destinos dinâmicos e layouts TD32
+   conferidos. Índices de bitsets estáticos admitem AND/MOVZX byte/word ou BSF/BSR com zero excluído por guard e preservação local conferida; merges de produtores continuam recusados. Outros formatos de tabelas, destinos dinâmicos e layouts TD32
    adicionais continuam pendentes.
 3. **Compatibilidade Delphi demonstrada.** As fixtures de integração atuais são
    C/GCC para o fluxo completo. Um ensaio separado compara vinte e seis rotinas conferidas
@@ -99,7 +99,13 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    longo do construtor passou em contagens/handles, mas mostrou crescimento
    privado também no baseline. A [análise](phase0/reference-delphi-endurance.md)
    mantém esse limite explícito. A comparação seguinte usa EReadError capturada
-   na própria worker Delphi, mantendo ambos os cenários na CI curta.
+   na própria worker Delphi. A fonte também revela streams/writers não liberados
+   a cada reinvocação dessa worker, então ela permanece diagnóstica. Um terceiro
+   cenário usa apenas chamadas válidas do construtor com buffer do chamador, sem
+   essas recriações ou falha nula. A CI curta exige os três e guarda relatórios
+   separados. O longo normal47924226315 terminou com zero crescimento privado
+   em todas as amostras instrumentadas e handles97→97; a worker47916912928
+   cresceu nos dois modos. A evidência é restrita ao bridge, não ao EXE10.4.
 
    O ensaio automatizado de Delphi 10.4 prepara a mesma comparação de custo e
    operação prolongada. A evidência em Delphi depende da execução no runner

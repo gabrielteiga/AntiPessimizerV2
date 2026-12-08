@@ -7,10 +7,10 @@ on:
         type: number
         default: 3600
       workload:
-        description: Exception ownership scenario
+        description: Delphi object lifetime scenario
         type: choice
-        options: [typed-worker, constructor]
-        default: typed-worker
+        options: [constructor-normal, typed-worker, constructor]
+        default: constructor-normal
 permissions:
   contents: read
 concurrency:

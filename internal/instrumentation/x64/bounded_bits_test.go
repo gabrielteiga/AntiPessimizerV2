@@ -53,7 +53,7 @@ func TestStaticBitStringsRequireMaskOnEveryIncomingPath(t *testing.T) {
 				if variant == "branch through mask" {
 					code[17] = byte(maskStart - 18)
 				}
-				valid := variant == "bounded" || variant == "branch through mask"
+				valid := variant == "bounded" || variant == "branch through mask" || variant == "oversized mask"
 				for name, build := range map[string]func() error{
 					"leaf": func() error { _, err := BuildLeaf(code, 0x101020, 0x180000, 0x300000, 0x400000, 1); return err },
 					"PE function": func() error {

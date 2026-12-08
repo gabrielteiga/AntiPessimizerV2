@@ -52,23 +52,7 @@ func TestNativeGeneratedLeavesMatchIndependentModels(t *testing.T) {
 			write(memory, code)
 			write(memory+4096, constants)
 			write(clone, plan.Image)
-			// A stress callback clobbers every volatile GPR/XMM and deliberately
-			// changes MXCSR control bits. Probes must restore the caller.
-			var clobber []byte
-			for _, reg := range []byte{0, 1, 2, 8, 9, 10, 11} {
-				rex := byte(0x48)
-				if reg >= 8 {
-					rex = 0x49
-				}
-				clobber = append(clobber, rex, 0xb8|(reg&7))
-				clobber = binary.LittleEndian.AppendUint64(clobber, 0xbadf00d123456789)
-			}
-			for reg := byte(0); reg < 6; reg++ {
-				clobber = append(clobber, 0x66, 0x0f, 0xef, 0xc0|reg<<3|reg)
-			}
-			clobber = append(clobber, 0x0f, 0xae, 0x15, 1, 0, 0, 0, 0xc3) // LDMXCSR [RIP+1], RET
-			clobber = binary.LittleEndian.AppendUint32(clobber, 0x7f80)
-			write(helper, clobber)
+			write(helper, differentialClobberCode())
 			var functions [24]byte
 			for i, f := range plan.Functions {
 				binary.LittleEndian.PutUint32(functions[i*12:], f.Begin)
