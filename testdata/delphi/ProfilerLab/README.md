@@ -40,6 +40,48 @@ realmente produziu: flags de build não comprovam o formato de símbolos.
 A configuração NoSymbols ainda registra os endereços conhecidos no log para
 conferência humana; o resolver deve usar apenas o EXE e os símbolos disponíveis.
 
+## Validação automatizada da captura Delphi
+
+O workflow **Delphi 10.4 validation** usa um runner Windows x64 com RAD Studio
+10.4 licenciado, ferramentas de linha de comando e MinGW. O runner usa o
+rótulo `delphi-10-4`; o job depende de `dcc64.exe` e do ambiente do RAD Studio.
+Ele executa o build da fixture e segue com `scripts/test-delphi104.ps1`.
+
+O ensaio confere a versão do compilador informada pelas duas configurações, exige
+fallback sem símbolos no NoSymbols com módulo/RVA dos endereços observados, compara
+os RVAs do catálogo com os endereços observados sob ASLR e verifica arquivo e
+linha a partir dos símbolos do build. Depois lança o mesmo EXE com dois métodos
+selecionados. `--report` permite gravar o TSV do alvo lançado pelo coletor.
+As contagens são comparadas com os TIDs e checksums dos quatro workers.
+O relatório guarda versão do Windows e hashes do compilador, EXE e fonte de
+símbolos. A aprovação desse ensaio exige sua execução nesse runner.
+
+O modo `--exception-report` executa recursão normal e uma falha tipada na
+folha de uma recursão com quatro frames. O caso excepcional passa por dois
+blocos `except` aninhados, com reraise no primeiro. Ambos os caminhos
+conferem quatro finalizadores. A captura exige oito chamadas recursivas,
+quatro saídas por unwind e um retorno normal da rotina que trata a falha.
+O workflow guarda os relatórios originais, instrumentados e as métricas.
+
+O checkout e a coleta identificam o SHA exato. Antes do build, os outputs de
+execuções anteriores são removidos. Mesmo quando o build ou a pré-validação
+falha, o artefato inclui `build-evidence.json`, os EXE/TDS/MAP e logs conhecidos
+que tiverem sido produzidos. O manifesto registra hashes e arquivos ausentes;
+catálogos JSON e stderr são preservados antes de validar o resultado do comando.
+A instalação/licença do Delphi não é copiada. Build parcial e coleta aprovada
+não são aceitação do compilador. Os gates de símbolos, execução e endurance
+continuam obrigatórios para concluir esta validação.
+
+
+Pushes na branch `test/delphi104-owned` executam o ensaio licenciado no SHA
+candidato e medem uma hora por modo. Em execução manual, o input
+`endurance_seconds` define a duração dos pares baseline/instrumentado no mesmo
+EXE. A carga chama `CPUHotspotA` 30 vezes por segundo, verifica um
+checksum determinístico e registra QPC, memória privada, working set e handles.
+O ensaio exige contagem exata, zero perdas e snapshots publicados durante o
+trabalho. O JSON guarda as medições brutas por modo e o intervalo máximo entre
+snapshots. Cada modo aceita de 6 a 7.200 segundos.
+
 ## Testes manuais
 
 ```bat
@@ -98,3 +140,25 @@ repetições conforme o roteiro da Fase 0.
 Este projeto fornece um alvo real e verificável. Não contém JCL, DLL injetada,
 hooks nem o profiler. A inspeção do AntiPessimizer está registrada em
 `docs/phase0/antipessimizer-reference.md` no repositório principal.
+
+
+Atualizações da branch preservam um ensaio licenciado que já esteja executando;
+apenas candidatos ainda pendentes podem ser substituídos na fila. A evidência
+de um SHA anterior não aprova o head novo: cada candidato precisa concluir seus
+próprios checks, incluindo compilação e endurance licenciadas.
+
+
+A fixture UTF-8 com BOM inclui o identificador Pascal `AçãoÁrvore`. Cada sessão
+normal exige resultado122 para argumento7 e registra seu endereço no campo ASCII
+`UnicodeHotspot`. O ensaio licenciado exige esse nome no catálogo, RVA observado
+sob ASLR, linha original e uma chamada instrumentada na thread principal, além
+do fallback NoSymbols no seu próprio endereço. Salva catálogos/resolver/stderr
+antes das assertions e métricas Unicode separadas. Isso está preparado para o
+runner licenciado; não é apresentado como compilação já executada no Linux.
+
+
+O job público `report-contract` executa `scripts/test-delphi104-contract.ps1`
+sem Delphi: verifica BOM/identificador Unicode e o leitor TSV com caso válido,
+checksum/thread Unicode incorretos, resultado ausente, TIDs paralelos iguais,
+compilador errado e checksum de worker alterado. O job licenciado depende desse
+contrato; sua aprovação não substitui compilar/executar o EXE real.
