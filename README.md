@@ -220,7 +220,8 @@ symresolve.exe --image caminho\ProfilerLab.exe --base 0x140000000 --source 0x140
 Com `--source`, o symresolve mostra arquivo e linha para cada endereço com
 informação TD32 correspondente. O parser cobre sstModule e procedimentos
 LPROC32/GPROC32. Nomes `_ZN` suportados
-são apresentados como nomes Delphi legíveis; o dump preserva nomes originais.
+são apresentados como nomes Delphi legíveis, com comprimentos por bytes ou
+unidades UTF-16 por componente; o dump preserva os nomes UTF-8 originais.
 A conversão automática associa o segmento TD32 1 à seção executável em
 BaseOfCode. Seções adicionais podem coexistir com ela. Outros segmentos mantêm módulo/endereço desconhecido
 no sampling e não permitem lançamento instrumentado sem seleção resolvida.
