@@ -39,12 +39,19 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main conferida e entregas recentes
 
-Main integrada até **#135**, SHA `d29a2969c5047e4c8168904336282509d49ad91f`,
-árvore `e93c087c738893da61462a0597833ae7d5a23b0a`, igual ao head aprovado
-`2d93430f1b0b3ce05198ca65f03c10f4b3165ee7`. Cinco checks passaram: Go48089480241,
-owner48089480180/48089462462. Pós-merge Go48091087921 e owner48091088090 aprovados. #134 tinha pós-merge Go48084805489/owner48084805480 aprovados;
-#133 Go48067700147/owner48067699580 e #132 Go48066483435/owner48066483259 aprovados.
-Não reaplicar #126–#135. Main local pode precisar de fast-forward; preservar edits.
+Main integrada até **#136**, SHA `cb36a513c417180112652fcb8b141999c93e9245`,
+árvore `3af5b7e7db5c2a7fcff614ab875fb0dcc75ff50f`, igual ao head aprovado
+`bd052c7d73ce5b7544c830cc3559ce0aaee8db50`. Cinco checks passaram:
+Go48106941298, owner48106940851/48106877360. Pós-merge Go48108460036 e
+owner48108460165 aprovados. Não reaplicar #126–#136.
+
+#136: nomes `_ZN` tentam bytes primeiro e unidades UTF-16 se falhar, segundo
+Length/Copy da JCL CPU64 conferida; preserva raw TD32, RVA/size e limite256.
+72combinações/duas convenções, suplementares/negativos, FB09/ASLR e fuzz local
+363310execuções; não certifica nomes de um compilador sem executá-lo.
+
+Próximo bloco: consulta pelo nome mangled como alias do nome legível, sem mudar
+ID/hook/métricas, com testes de sobrecargas/Unicode/ASLR/catálogo/CLI.
 
 #134: prova de todos os predecessores de acessos estáticos de bits. Junção usa
 maior limite; AND/MOVZX, SHR imediato com máscara real/alias32→64, BSF/BSR com
@@ -190,3 +197,20 @@ DLL `/workspace/work/reference/AntiPessimizerDLL.dll`, SHA
 Fonte `/workspace/work/reference-source`, revisão ab67a710f152a25deef7593b8b18e59fa7827979.
 Preservar todos os worktrees e alterações. Binários/scratch fora do Git. Download
 por conector funciona; não usar download_file para File Service IDs.
+
+
+## PR #61 reconferido após #136
+
+Head `afee9b372442ae4f15e01e7a5e94fd684f87815d` contém main#136. Seis checks
+públicos passaram: Go48108946275 (Linux/Windows/package), owner48108946226/
+48108932051 e report-contract do run48108932049. O job licenciado147629956372
+continua queued, sem runner/steps; manter draft e não fazer merge enquanto esse
+gate não passar no head exato. Run antigo48091412465 foi cancelado somente após
+confirmar queued/unassigned/zero steps; nenhum teste em execução interrompido.
+
+A fixture Pascal agora exige `AçãoÁrvore(7)=122`, UTF-8 BOM, endereço ASLR no
+baseline, nome legível exato, linha de origem e uma chamada instrumentada
+completa. Scripts salvam Unicode catálogo/resolver/TSV/métricas. Novo contrato
+público extrai somente Read-LabReport via AST e valida relatório próprio +6
+corrupções; não executa compilador nem comprova Pascal. São7arquivos de aceitação
+além da main, sem reaplicar implementações. Reconsultar remoto antes de agir.

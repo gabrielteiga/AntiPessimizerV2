@@ -2,6 +2,9 @@ package symbols
 
 import (
 	"fmt"
+	"strings"
+	"unicode"
+
 	"github.com/gabrielteiga/AntiPessimizerV2/internal/symbols/td32"
 )
 
@@ -26,7 +29,16 @@ func fromProcedures(id, name string, imageSize uint64, ps []td32.Procedure, segm
 		if !ok || s.RVA >= imageSize || s.Size > imageSize-s.RVA || uint64(p.Offset) >= s.Size || uint64(p.Size) > s.Size-uint64(p.Offset) {
 			return nil, fmt.Errorf("TD32 procedure %q: invalid or unmapped segment %d", p.Name, p.Segment)
 		}
-		procedures = append(procedures, Procedure{Unit: DisplayUnit(p.Unit), Name: DisplayName(p.Name), RVA: s.RVA + uint64(p.Offset), Size: uint64(p.Size)})
+		procedure := Procedure{Unit: DisplayUnit(p.Unit), Name: DisplayName(p.Name), RVA: s.RVA + uint64(p.Offset), Size: uint64(p.Size)}
+		procedures = append(procedures, procedure)
+		// ExeLoader retains both the original lookup key and readable label.
+		// Keep the raw spelling as metadata of the same physical interval, so
+		// overload parameter encodings remain selectable without duplicate hooks.
+		raw := DisplayUnit(p.Name) // literal text, with the same bounded display policy
+		if raw != procedure.Name && !strings.ContainsFunc(raw, unicode.IsControl) {
+			procedure.Name = raw
+			procedures = append(procedures, procedure)
+		}
 	}
 	return New(id, name, imageSize, procedures)
 }

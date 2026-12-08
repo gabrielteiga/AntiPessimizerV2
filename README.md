@@ -94,7 +94,10 @@ um plano estático aceito ainda depende dos endereços reais e da validação na
 
 Nomes com início e tamanho idênticos são aliases de um único procedimento.
 A busca aceita os nomes/unidades alternativos; seleção e métricas usam o primeiro
-nome do arquivo e um único ID, evitando medir o mesmo código duas vezes.
+nome legível primário e um único ID, evitando medir o mesmo código duas vezes.
+Quando um nome `_ZN` é decodificado, sua grafia original também fica disponível
+como alias; isso permite consultar o encoding de uma sobrecarga. Nomes longos
+usam o limite de apresentação com sufixo estável; `td32dump` mantém o texto completo.
 
 O coletor inicia e possui um **novo processo**. Não faz attach ao programa que já
 está aberto. O EXE não é alterado em disco. **Parar** encerra o novo processo e
