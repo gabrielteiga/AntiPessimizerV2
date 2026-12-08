@@ -103,7 +103,9 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    a cada reinvocação dessa worker, então ela permanece diagnóstica. Um terceiro
    cenário usa apenas chamadas válidas do construtor com buffer do chamador, sem
    essas recriações ou falha nula. A CI curta exige os três e guarda relatórios
-   separados; estabilidade depende da medição longa, não só da captura interna.
+   separados. O longo normal47924226315 terminou com zero crescimento privado
+   em todas as amostras instrumentadas e handles97→97; a worker47916912928
+   cresceu nos dois modos. A evidência é restrita ao bridge, não ao EXE10.4.
 
    O ensaio automatizado de Delphi 10.4 prepara a mesma comparação de custo e
    operação prolongada. A evidência em Delphi depende da execução no runner

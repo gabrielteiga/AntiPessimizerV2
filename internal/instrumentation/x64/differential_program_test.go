@@ -81,9 +81,12 @@ func differentialProgram(seed int64, floating bool) ([]byte, []byte, func([6]uin
 			case 8:
 				readConstant([]byte{0x48, 0x33, 0x05}, op.constant)
 			case 9:
-				code = append(code, 0x48, 0x89, 0xc1, 0x48, 0x83, 0xe1, 63) // MOV RCX,RAX; AND RCX,63
-				readConstant([]byte{0x48, 0x0f, 0xa3, 0x0d}, op.constant)   // BT [RIP+pool],RCX
-				code = append(code, 0x48, 0x83, 0xd0, 0)                    // ADC RAX,0 consumes the selected bit
+				code = append(code, 0x48, 0x89, 0xc1, 0x48, 0x81, 0xe1, 0xff, 0, 0, 0) // MOV RCX,RAX; AND RCX,255
+				readConstant([]byte{0x48, 0x0f, 0xa3, 0x0d}, op.constant)              // BT [RIP+pool],RCX
+				for word := 0; word < 3; word++ {
+					constants = binary.LittleEndian.AppendUint64(constants, op.constant)
+				}
+				code = append(code, 0x48, 0x83, 0xd0, 0) // ADC RAX,0 consumes the selected bit
 			case 10:
 				code = append(code, 0x48, 0xba)
 				code = binary.LittleEndian.AppendUint64(code, op.constant) // MOV RDX,comparison
@@ -172,4 +175,22 @@ func differentialCondition(condition byte, a, b uint64) bool {
 	overflow := (int64(a) < 0) != (int64(b) < 0) && (int64(result) < 0) != (int64(a) < 0)
 	parity := bits.OnesCount8(byte(result))%2 == 0
 	return [16]bool{overflow, !overflow, a < b, a >= b, a == b, a != b, a <= b, a > b, int64(result) < 0, int64(result) >= 0, parity, !parity, int64(a) < int64(b), int64(a) >= int64(b), int64(a) <= int64(b), int64(a) > int64(b)}[condition]
+}
+
+// A stress helper deliberately changes volatile state and MXCSR control bits.
+func differentialClobberCode() []byte {
+	var code []byte
+	for _, reg := range []byte{0, 1, 2, 8, 9, 10, 11} {
+		rex := byte(0x48)
+		if reg >= 8 {
+			rex = 0x49
+		}
+		code = append(code, rex, 0xb8|reg&7)
+		code = binary.LittleEndian.AppendUint64(code, 0xbadf00d123456789)
+	}
+	for reg := byte(0); reg < 6; reg++ {
+		code = append(code, 0x66, 0x0f, 0xef, 0xc0|reg<<3|reg)
+	}
+	code = append(code, 0x0f, 0xae, 0x15, 1, 0, 0, 0, 0xc3)
+	return binary.LittleEndian.AppendUint32(code, 0x7f80)
 }

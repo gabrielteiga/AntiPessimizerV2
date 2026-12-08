@@ -66,3 +66,36 @@ cargas seguem no smoke curto; `both` preserva os dois cenários anteriores e o
 novo default `all` inclui os três. O workflow permite selecioná-los separadamente.
 Nenhum resultado longo novo é declarado antes da execução e análise. Isso não
 substitui o EXE próprio compilado e medido em Delphi10.4.
+
+
+## Resultados longos analisados em 08/12/2026
+
+Ambos os runs terminaram success e cada um executou 3.600 segundos por modo,
+com 3.601 observações por modo,108.000 chamadas medidas e108.010 entradas/retornos
+instrumentados incluindo aquecimento, zero unwinds e métricas completas.
+
+| Cenário/run | Modo | Crescimento privado | Handles | CPU do processo |
+|---|---|---:|---|---:|
+| constructor-normal / 47924226315 | baseline | -98.304 bytes | 97→97 |0,109375 s |
+| constructor-normal / 47924226315 | instrumentado |0 bytes | 97→97 |0,203125 s |
+| typed-worker / 47916912928 | baseline |1.146.003.456 bytes | 124→124 |108,453125 s |
+| typed-worker / 47916912928 | instrumentado |999.415.808 bytes | 124→124 |9,328125 s |
+
+No construtor válido, todas as amostras instrumentadas mantiveram exatamente
+510.713.856 bytes privados. O baseline variou de510713856 a510894080 bytes. Essa
+execução demonstra estabilidade do alvo com o bridge residente nesse cenário
+restrito, em uma thread e 30 calls/s; não comprova memória de toda aplicação,
+consumidor Go ao vivo ou compilador Delphi 10.4. Os pares usam ordem fixa e os
+relógios brutos excluem drenagem; não extrair uma taxa geral de overhead/speedup.
+
+A worker confirmou crescimento grande nos dois modos. A fonte identifica a
+recriação de streams/writers sem liberação, mas esse ensaio não atribui toda
+variação observada a uma única causa. As 108.009 EReadError foram capturadas
+internamente e não houve frames abertos/abandonados. Captura correta da exceção
+não torna essa carga uma prova de memória limitada do profiler.
+
+Resumos reproduzíveis com SHA da imagem, candidato, hash do relatório e amostras
+extremas: [construtor válido](data/reference-delphi-endurance-47924226315.json) e
+[worker](data/reference-delphi-endurance-47916912928.json). Artefatos originais:
+[execução do construtor](https://github.com/gabrielteiga/AntiPessimizerV2/actions/runs/47924226315)
+e [execução da worker](https://github.com/gabrielteiga/AntiPessimizerV2/actions/runs/47916912928).

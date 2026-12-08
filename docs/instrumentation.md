@@ -1378,3 +1378,27 @@ landings de scopes CRT/Delphi e destinos de tabelas tipadas. Uma captura não
 pode retomar no acesso e ignorar o AND obrigatório. Retomar na própria máscara
 continua permitido. Esses offsets vêm dos metadados já validados e mantêm a
 tradução de prefixo da cópia; nenhuma instrução de origem é alterada pela prova.
+
+
+### Bitsets com limites de byte/word comprovados
+
+BT/BTS/BTR/BTC estáticos aceitam índices produzidos imediatamente por AND
+não negativo limitado a 65535 ou MOVZX de byte/word para registrador mais largo,
+incluindo destino de 32 bits que zera a metade alta do índice de 64 bits. Índices de 16 bits
+continuam excluindo o bit de sinal. O intervalo protegido inclui cada word
+alcançável, até 8192 bytes, em vez de presumir que o acesso fica em um só word.
+Um CMP unsigned do mesmo registrador, seguido de JA para depois do acesso e
+MOVZX, pode reduzir esse intervalo se nenhum salto/landing ignora a comparação.
+
+As rotinas fixadas38f70,3db00,14fe60,172010 têm agora provas estáticas e o corpus
+passa a 8.655/8.777 planos comuns,113 folhas pequenas e523 scopes;78b0 continua recusada.
+Isso não amplia a contagem de rotinas Delphi efetivamente executadas. Os testes
+comparam carry e todos os 8192 bytes do bitset em 56 variantes e 14 índices, com clones
+originais/modelos independentes. O corpus de 4.096 programas/vetores também usa
+bitsets de 32 bytes sob helpers que clobberam estado volátil/MXCSR.
+
+Um subprocesso Linux amd64 executa essas mesmas instruções usando `ms_abi` do
+compilador C para validar a convenção Win64, seis argumentos e retorno. Memória
+de código é RX e dados RW; cada caso tem deadline e isolamento de processo.
+Esse oráculo requer `cc` e não verifica SEH, tabelas dinâmicas Windows, símbolos
+ou Delphi. Os testes Windows equivalentes continuam obrigatórios no SHA exato.
