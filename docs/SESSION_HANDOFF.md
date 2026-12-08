@@ -39,30 +39,53 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main conferida e próximo bloco
 
-Main integrada até **#132**, SHA `e93646d731d2a54f501cae73af7e546629527a13`.
-Head aprovado `7d6a5d5ca8277e68bb613d7099de268c77327b09`, cinco checks success:
-Go48065499494, owner48065499098/48065049899. Árvore pós-fetch igual ao head.
-Pós-merge Go48066483435 em andamento, owner48066483259 success. Reconsultar.
-Não reaplicar #126–#132; #131 já tinha pós-merge aprovado47926847373.
+Main integrada até **#133**, SHA `60583d038452506003baa002f7616cc1383a5f7a`,
+árvore `ee9785fe92822408ae9557dc79d0227f14d434d6`, igual ao head aprovado
+`62c1185735e9d676ce336957b3bd755798c7a86b`. Cinco checks passaram: Go48066711100,
+owner48066710862/48066642624. Pós-merge Go48067700147 e owner48067699580 aprovados.
+#132 também aprovado no head exato7d6a5d5, mergee93646d e pós-mergeGo48066483435,
+owner48066483259 success. Não reaplicar #126–#133.
 
-#132: limites de AND/MOVZX byte/word e aliases32→64, guard CMP/JA conferido,
+#132: AND/MOVZX byte/word e aliases32→64, guard CMP/JA conferido,
 intervalo inteiro até8192bytes. Corpus **8655/8777** planos comuns,113 folhas
 pequenas e523 scopes. Novos RVAs estáticos38f70/3db00/14fe60/172010;78b0 recusada.
-4096 programas/vetores e784 testes de bitset original/clone/modelo passaram em
-CPU Linux ms_abi e Windows no SHA aprovado. Não certifica compiler/SEH no Linux.
-Resultados longos e hashes estão integrados. Credencial Git voltou em08/12;
+Resultados longos e hashes integrados. Credencial Git voltou em08/12;
 helper local `!gh auth git-credential`. Não repetir pedido se autenticação válida.
 
-Próximo bloco: branch `feat/prove-guarded-bit-scan-indices`, worktree
-`/workspace/work/AntiPessimizerV2-scanned-bit-indices`, baseado no merge real#132.
-Adiciona prova local de BSF/BSR com entrada zero excluída por TEST/CMP/AND+JE
-antes ou JE logo após scan; índice preservado por até32instruções e nenhum
-branch/landing interior. Calls/implicit writes/aliases parciais invalidam prova.
-O primeiro BTR do alocador78b0 tem prova isolada; seu segundo caminho com merges
-continua recusado. Corpus estático permanece8655. Casos CPU/Windows agora104×16
+#133: BSF/BSR com entrada zero excluída por TEST/CMP/AND+JE antes ou JE logo
+após scan; índice preservado por até32instruções e nenhum branch/landing
+interior. Calls/implicit writes/aliases parciais invalidam prova. O primeiro BTR
+do alocador78b0 tem prova isolada; seu segundo caminho com merges continua
+recusado. Corpus estático permanece8655. Casos CPU/Windows agora104×16
 (1664vetores) mais4096gerados; carry e8192bytes comparados. Local race x64 com
-DLL fixada, suíte Go completa/vet e cross-vet/build Windows passaram. Publicar
-em PR e exigir todos os checks do head exato, mais pós-merge; não misturar#61.
+DLL fixada, suíte Go completa/vet e cross-vet/build Windows passaram; execução
+Windows efetiva passou na CI do SHA aprovado. Não é certificação de compiler.
+
+Artefatos#132 extraídos em `/workspace/work/evidence/reference-delphi-48065499494`:
+2600 pares de26rotinas; catch200/100/100 (entradas/retornos/unwinds), typed200/200/0
+com104EReadError, nested800/400/400 e zero frames abertos/abandonados/incompletude.
+
+## Bloco atual: junções de índices de bits
+
+Branch `feat/prove-bit-index-joins`, worktree
+`/workspace/work/AntiPessimizerV2-merged-bit-indices`, baseado na main #133 real.
+A prova por predecessores exige limites em todos os caminhos e usa o máximo
+na junção. AND/MOVZX e SHR imediato com máscara de contador real, aliases32→64,
+BSF/BSR com zero excluído por guard em cada caminho. Entradas/resumes desconhecidos,
+calls, implicit/partial writes e ciclos sem definição comprovada são recusados.
+Orçamento de 256 instruções; índice até 1048575, span inteiro até 128 KiB.
+
+RVA78b0 agora aceita estaticamente ambos os BTR: o segundo une SHR EDX,13
+(limitado a524287) e BSF EDX,EAX não zero (até31). Não executar o alocador sem
+prova de seu estado/ownership. Contagem estática **8656/8777**,113 folhas pequenas,
+523 scopes; não ampliar a contagem das26rotinas realmente executadas.
+
+Corpus CPU/Windows:160 variantes ×18 índices=2880 vetores, carry e até128KiB
+comparados por inteiro. Mantém4096gerados. Oracle C Linux isolado mapeia256KiB,
+código RX/dados RW, sem prova SEH/Delphi. Windows equivalente obrigatório no head.
+Local race x64 com DLL fixada, suíte Go completa/vet, cross-vet/build Windows
+passaram. Publicar por PR, checks de autoria/Linux/Windows/pacote no SHA exato,
+comparar árvore e conferir CI pós-merge. Não encerrar o objetivo como100%.
 
 ## Endurance concluída, evidência e limites
 
@@ -98,12 +121,19 @@ metadados derivados, não emissão de compilador. APHOOKK, sem saves locais Delp
 
 ## PR #61: aceitação licenciada, ainda draft
 
-Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`, head
-**2708ac1625207cf723ca3812b890df5d8275cd2d**, sincronizado até main #128.
-Cinco checks públicos aprovados (Go 47920047449; owner 47920046259/47920034578).
-Run licenciado **47920034484**, job146980237553, aguardava runner sem steps.
-Reconsultar e sincronizar com main final em um push consolidado, sem interromper
-execução licenciada real. Requer todos os checks do novo SHA, inclusive Delphi.
+Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`,
+sincronizada em08/12 com main#133 (merge60583d0) em um push consolidado.
+Consultar SHA atual desta branch e os checks remotos; somente seis arquivos
+próprios diferem da main (workflow, dois scripts de aceitação, fixture/README e
+esta retomada). Manter draft até aprovação de TODOS os checks do SHA exato.
+
+Head conferido do PR #61: `c9e277d96f8b3d5789d1a2ebe0abbdc22f96212b`.
+Cinco checks públicos aprovados: Go48067898207 e owner48067898155/48067891195.
+Licenciado48067891587/job147482636751 continuava queued, runner vazio, sem steps.
+Nenhum dos14 runs históricos da validação forneceu artefatos próprios. Não
+confundir isso com ausência comprovada de runner: inventário é403 à integração.
+Reconsultar antes de sincronizar uma entrega nova; não interromper teste real.
+A descrição do PR tem os links/resultados atualizados. Mantê-lo draft.
 
 Exige [self-hosted, windows, x64, delphi-10-4], RAD Studio/dcc64 34.0, MSBuild e
 MinGW. Ambiente Cloud sem segredo/conexão desse runner; inventário 403 não prova

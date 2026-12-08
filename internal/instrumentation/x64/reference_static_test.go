@@ -64,10 +64,9 @@ func TestReferenceDelphiStaticPlanCoverage(t *testing.T) {
 		TinySelections int            `json:"selected_tiny_plans_accepted"`
 		Rejected       map[string]int `json:"rejected"`
 	}{Version: 1, ImageSHA: referenceDLLSHA, Total: len(table) / 12, Rejected: map[string]int{}}
-	// Register-indexed RIP bit strings need an index-range proof. Four pinned
-	// routines now have byte/word producers (and unsigned guards); one remains unproved.
-	unboundedBits := map[uint32]bool{0x78b0: false}
-	reviewedBits := map[uint32]bool{0x38f70: false, 0x3db00: false, 0x14fe60: false, 0x172010: false}
+	// The allocator's two reaching producers now have independent bounds;
+	// the remaining routines use local byte/word producers and unsigned guards.
+	reviewedBits := map[uint32]bool{0x78b0: false, 0x38f70: false, 0x3db00: false, 0x14fe60: false, 0x172010: false}
 	for at := 0; at < len(table); at += 12 {
 		rva, end := binary.LittleEndian.Uint32(table[at:]), binary.LittleEndian.Uint32(table[at+4:])
 		plan, err := image.BuildFunction(rva, end-rva, loaded, allocation, allocation+0x10000000, allocation+0x10000100, allocation+0x10000200, uint32(at/12+1))
@@ -76,12 +75,6 @@ func TestReferenceDelphiStaticPlanCoverage(t *testing.T) {
 				t.Fatalf("reviewed bit-string routine %x: %v", rva, err)
 			}
 			reviewedBits[rva] = true
-		}
-		if _, rejected := unboundedBits[rva]; rejected {
-			if err == nil || err.Error() != "unsupported x64 hook plan: leaf: invalid RIP target" {
-				t.Fatalf("unbounded RIP bit string %x: %v", rva, err)
-			}
-			unboundedBits[rva] = true
 		}
 		if err != nil {
 			if end-rva < NearJumpSize {
@@ -97,17 +90,12 @@ func TestReferenceDelphiStaticPlanCoverage(t *testing.T) {
 			evidence.Delphi++
 		}
 	}
-	for rva, seen := range unboundedBits {
-		if !seen {
-			t.Fatalf("missing pinned bit-string routine %x", rva)
-		}
-	}
 	for rva, seen := range reviewedBits {
 		if !seen {
 			t.Fatalf("missing reviewed bit-string routine %x", rva)
 		}
 	}
-	if evidence.Total != 8777 || evidence.Accepted != 8655 || evidence.Delphi != 523 || evidence.TinySelections != 113 {
+	if evidence.Total != 8777 || evidence.Accepted != 8656 || evidence.Delphi != 523 || evidence.TinySelections != 113 {
 		t.Fatal("static eligibility changed; review the actual corpus before changing expectations", evidence)
 	}
 	if output := os.Getenv("AP_REFERENCE_DELPHI_REPORT"); output != "" {

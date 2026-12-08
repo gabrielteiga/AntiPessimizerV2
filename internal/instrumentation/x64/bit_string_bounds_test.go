@@ -156,10 +156,15 @@ func bitStringCPUCases() []bitStringCPUCase {
 		}
 	}
 	for _, width := range []int{16, 32, 64} {
-		for _, mode := range []string{"scan-forward-before", "scan-reverse-before", "scan-forward-after", "scan-reverse-after"} {
+		for _, mode := range []string{"scan-forward-before", "scan-reverse-before", "scan-forward-after", "scan-reverse-after", "join-forward-before", "join-reverse-before", "join-forward-after", "join-reverse-after"} {
 			for _, opcode := range []byte{0xa3, 0xab, 0xb3, 0xbb} {
 				cases = append(cases, bitStringCPUCase{width: width, mode: mode, opcode: opcode})
 			}
+		}
+	}
+	for _, mode := range []string{"join-wide-before", "join-wide-after"} {
+		for _, opcode := range []byte{0xa3, 0xab, 0xb3, 0xbb} {
+			cases = append(cases, bitStringCPUCase{width: 32, mode: mode, opcode: opcode})
 		}
 	}
 	return cases
@@ -167,14 +172,19 @@ func bitStringCPUCases() []bitStringCPUCase {
 
 func bitStringCPUInputs() [][6]uint64 {
 	var inputs [][6]uint64
-	for _, v := range []uint64{0, 1, 15, 31, 63, 64, 127, 255, 256, 32767, 32768, 65535, 65536, 1 << 31, 1 << 63, ^uint64(0)} {
+	for _, v := range []uint64{0, 1, 15, 31, 63, 64, 127, 255, 256, 32767, 32768, 65535, 65536, 1 << 31, 1 << 63, 0xffffff00, 0xffffffffffffff00, ^uint64(0)} {
 		inputs = append(inputs, [6]uint64{v})
 	}
 	return inputs
 }
 
-func bitStringCPUData() []byte {
-	data := make([]byte, 8192)
+func bitStringCPUData() []byte { return bitStringCPUDataForCase(bitStringCPUCase{}) }
+func bitStringCPUDataForCase(c bitStringCPUCase) []byte {
+	size := 8192
+	if strings.HasPrefix(c.mode, "join-wide-") {
+		size = 131072
+	}
+	data := make([]byte, size)
 	// Stable independent contents distinguish words, not a replicated bit mask.
 	state := uint64(0x51eed)
 	for i := range data {
@@ -187,10 +197,12 @@ func bitStringCPUData() []byte {
 }
 
 func bitStringCPUExpected(initial []byte, mode string, width int, opcode byte, input uint64) (uint64, []byte) {
+	if strings.HasPrefix(mode, "join-") {
+		return joinedBitStringExpected(initial, bitStringCPUCase{width: width, mode: mode, opcode: opcode}, input)
+	}
 	if strings.HasPrefix(mode, "scan-") {
 		return scannedBitStringExpected(initial, bitStringCPUCase{width: width, mode: mode, opcode: opcode}, input)
 	}
-	data := bytes.Clone(initial)
 	index := input & 255
 	if mode == "zero-word" || mode == "zero-word32" || mode == "guard-word" || mode == "mask-word" {
 		index = input & 65535
@@ -199,8 +211,13 @@ func bitStringCPUExpected(initial []byte, mode string, width int, opcode byte, i
 		index = input & 32767
 	}
 	if mode == "guard-word" && index > 255 {
-		return 0, data
+		return 0, bytes.Clone(initial)
 	}
+	return bitStringIndexExpected(initial, opcode, index)
+}
+
+func bitStringIndexExpected(initial []byte, opcode byte, index uint64) (uint64, []byte) {
+	data := bytes.Clone(initial)
 	bit := byte(1 << (index & 7))
 	at := index >> 3
 	result := uint64(0)

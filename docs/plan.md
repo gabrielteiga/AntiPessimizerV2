@@ -66,7 +66,7 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    e saltos por registradores voláteis para destinos estáticos já aceitam epílogos ADD/LEA e POPs
    conferidos. Literais MOV r64,imm64 (exceto RSP) e cargas/stores do acumulador com moffs64 marcados com DIR64 seguem a base carregada, incluindo registradores preservados em frames verificados; campos de relocação não comprovados são recusados. Sem frame, duas cargas estáticas por LEA/MOV e CMOV permitem escolher entre entradas
    selecionadas. Uma tabela interna de ponteiros `DIR64` admite índices
-   conferidos. Índices de bitsets estáticos admitem AND/MOVZX byte/word ou BSF/BSR com zero excluído por guard e preservação local conferida; merges de produtores continuam recusados. Outros formatos de tabelas, destinos dinâmicos e layouts TD32
+   conferidos. Índices de bitsets estáticos admitem AND/MOVZX byte/word ou BSF/BSR com zero excluído por guard e preservação local conferida; caminhos que convergem exigem limites independentes em todos os predecessores, com SHR imediato e orçamento de análise limitado. Caminhos desconhecidos continuam recusados. Outros formatos de tabelas, destinos dinâmicos e layouts TD32
    adicionais continuam pendentes.
 3. **Compatibilidade Delphi demonstrada.** As fixtures de integração atuais são
    C/GCC para o fluxo completo. Um ensaio separado compara vinte e seis rotinas conferidas
