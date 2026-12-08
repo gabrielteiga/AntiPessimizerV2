@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "run_id": 47916912928,
+  "candidate_sha": "8a82ad70224e4f3bd55ea958dc874cbc333c24a0",
+  "image_sha256": "1c1bf9288a3bfd05303f2b9a86d29693c0a449e716f575a25a59059f1c0d02b5",
+  "report_file": "reference-delphi-endurance-worker.json",
+  "report_sha256": "5aad9c20045d7c09938f2cf78576bd80acb83bb4a13453be2a7fcd55e5e3e0fa",
+  "workload": "typed-worker",
+  "seconds_per_mode": 3600,
+  "clock_hz": 10000000,
+  "instrumented_result": {
+    "baseline_pairs": 54004,
+    "instrumented_pairs": 54005,
+    "entries": 108010,
+    "returns": 108010,
+    "unwinds": 0,
+    "caught": 0,
+    "exception_code": 0,
+    "typed_exceptions": 108009,
+    "nested_filter_depth": 0
+  },
+  "completeness": {
+    "open_call_count": 0,
+    "abandoned_call_count": 0,
+    "incomplete": false
+  },
+  "modes": [
+    {
+      "instrumented": false,
+      "sample_count": 3601,
+      "private_bytes_start": 514080768,
+      "private_bytes_end": 1660084224,
+      "private_bytes_growth": 1146003456,
+      "private_bytes_min": 514080768,
+      "private_bytes_max": 1660084224,
+      "handles_start": 124,
+      "handles_end": 124,
+      "cpu_100ns": 1084531250,
+      "calls": 108000,
+      "call_ticks": 1075819716,
+      "wall_ticks": 36000156633
+    },
+    {
+      "instrumented": true,
+      "sample_count": 3601,
+      "private_bytes_start": 1660084224,
+      "private_bytes_end": 2659500032,
+      "private_bytes_growth": 999415808,
+      "private_bytes_min": 1660084224,
+      "private_bytes_max": 2659500032,
+      "handles_start": 124,
+      "handles_end": 124,
+      "cpu_100ns": 93281250,
+      "calls": 108000,
+      "call_ticks": 118761005,
+      "wall_ticks": 36000032417
+    }
+  ]
+}

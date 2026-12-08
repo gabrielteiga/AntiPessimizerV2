@@ -32,28 +32,108 @@ func checkedStaticMemoryRange(inst x86asm.Inst, target uint64) (ripRange, bool) 
 
 func (r ripRange) overlaps(begin, end uint64) bool { return r.begin < end && begin < r.end }
 
-// Prove a register-indexed bit access stays in one word only when the
-// immediately preceding AND masks that exact register on every incoming path.
-// External entries into procedure interiors remain forbidden by the installer.
+// All incoming branches and exception resumes must execute the index producer.
 func checkedBodyMemoryRange(instructions []leafInstruction, index int, target uint64, resumeEntries map[int]bool) (ripRange, bool) {
 	inst := instructions[index].inst
 	switch inst.Op {
 	case x86asm.BT, x86asm.BTS, x86asm.BTR, x86asm.BTC:
 		reg, dynamic := inst.Args[1].(x86asm.Reg)
-		if dynamic && index > 0 {
-			previous, current := instructions[index-1], instructions[index]
-			mask, constant := previous.inst.Args[1].(x86asm.Imm)
-			bounded := !resumeEntries[current.offset] && previous.kind == 0 && previous.inst.Op == x86asm.AND && previous.inst.Args[0] == reg && constant && mask >= 0 && int64(mask) < int64(inst.MemBytes)*8 && previous.offset+previous.inst.Len == current.offset
-			for _, branch := range instructions {
-				if (branch.kind == 2 || branch.kind == 3) && branch.target == current.offset {
-					bounded = false
-					break
-				}
+		if dynamic {
+			maximum, ok := staticBitIndexBound(instructions, index, reg, resumeEntries)
+			if !ok {
+				return ripRange{}, false
 			}
-			if bounded {
-				inst.Args[1] = x86asm.Imm(0)
-			} // proof-only copy; emitted bytes retain the register
+			// Register-indexed BT addresses whole words, even for the last partial word.
+			inst.MemBytes = int((maximum/uint64(inst.MemBytes*8) + 1) * uint64(inst.MemBytes))
+			inst.Args[1] = x86asm.Imm(0) // proof-only copy; original instruction is emitted
 		}
 	}
 	return checkedStaticMemoryRange(inst, target)
+}
+
+func sameBitIndexRegister(producer x86asm.Arg, index x86asm.Reg) bool {
+	if producer == index {
+		return true
+	}
+	// A 32-bit GPR destination clears the high half of the same 64-bit register.
+	return index >= x86asm.RAX && index <= x86asm.R15 && producer == x86asm.EAX+(index-x86asm.RAX)
+}
+
+func staticBitIndexBound(instructions []leafInstruction, index int, reg x86asm.Reg, resumeEntries map[int]bool) (uint64, bool) {
+	current := instructions[index]
+	width := current.inst.MemBytes
+	if index == 0 || (width != 2 && width != 4 && width != 8) || resumeEntries[current.offset] {
+		return 0, false
+	}
+	previous := instructions[index-1]
+	if previous.kind != 0 || previous.offset+previous.inst.Len != current.offset || !sameBitIndexRegister(previous.inst.Args[0], reg) {
+		return 0, false
+	}
+	for _, branch := range instructions {
+		if (branch.kind == 2 || branch.kind == 3) && branch.target == current.offset {
+			return 0, false
+		}
+	}
+	var maximum uint64
+	switch previous.inst.Op {
+	case x86asm.AND:
+		mask, ok := previous.inst.Args[1].(x86asm.Imm)
+		if !ok || mask < 0 || mask > 65535 {
+			return 0, false
+		}
+		maximum = uint64(mask)
+	case x86asm.MOVZX:
+		sourceBytes := previous.inst.MemBytes
+		if source, ok := previous.inst.Args[1].(x86asm.Reg); ok {
+			switch {
+			case source >= x86asm.AL && source <= x86asm.R15B:
+				sourceBytes = 1
+			case source >= x86asm.AX && source <= x86asm.R15W:
+				sourceBytes = 2
+			default:
+				return 0, false
+			}
+		}
+		if sourceBytes == 2 && width == 2 {
+			return 0, false
+		}
+		if sourceBytes != 1 && sourceBytes != 2 {
+			return 0, false
+		}
+		maximum = uint64(1)<<(sourceBytes*8) - 1
+		maximum = guardedZeroExtendBound(instructions, index, resumeEntries, maximum)
+	default:
+		return 0, false
+	}
+	// A 16-bit index is signed. The 8/16-bit bounds above are positive for
+	// 32/64-bit indices; a 16-bit destination must also exclude its sign bit.
+	if width == 2 && maximum >= 1<<15 {
+		return 0, false
+	}
+	return maximum, true
+}
+
+// CMP source,limit; JA past-access; MOVZX index,source proves an unsigned
+// character bound only if no branch/resume can bypass CMP or reuse stale flags.
+func guardedZeroExtendBound(instructions []leafInstruction, index int, resumeEntries map[int]bool, maximum uint64) uint64 {
+	if index < 3 {
+		return maximum
+	}
+	compare, branch, producer, current := instructions[index-3], instructions[index-2], instructions[index-1], instructions[index]
+	source, register := producer.inst.Args[1].(x86asm.Reg)
+	limit, constant := compare.inst.Args[1].(x86asm.Imm)
+	if !register || compare.inst.Op != x86asm.CMP || compare.inst.Args[0] != source || !constant || limit < 0 || uint64(limit) >= maximum || branch.kind != 3 || branch.inst.Op != x86asm.JA || branch.target < current.offset+current.inst.Len {
+		return maximum
+	}
+	for _, jump := range instructions {
+		if (jump.kind == 2 || jump.kind == 3) && jump.target > compare.offset && jump.target <= producer.offset {
+			return maximum
+		}
+	}
+	for entry := range resumeEntries {
+		if entry > compare.offset && entry <= producer.offset {
+			return maximum
+		}
+	}
+	return uint64(limit)
 }
