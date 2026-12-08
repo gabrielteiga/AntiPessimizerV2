@@ -142,7 +142,7 @@ func TestBitStringsMatchCPUDataAndCarryThroughWin64CallingConvention(t *testing.
 		t.Run(fmt.Sprintf("%d-%s-%x", c.width, c.mode, c.opcode), func(t *testing.T) {
 			runCPUOracle(t, path, 65536, bitStringCPUInputs(), func(base, pool uint64) cpuOracleProgram {
 				code := bitStringProgramForCase(c, base, pool)
-				initial := bitStringCPUData()
+				initial := bitStringCPUDataForCase(c)
 				return cpuOracleProgram{code, initial, func(args [6]uint64) (uint64, []byte) {
 					return bitStringCPUExpected(initial, c.mode, c.width, c.opcode, args[0])
 				}}

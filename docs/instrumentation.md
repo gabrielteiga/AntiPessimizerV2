@@ -1423,3 +1423,40 @@ estática permanece8655, sem afirmar execução desse alocador ou suporte geral 
 fluxos de índices. O corpus CPU/Windows acrescenta scans forward/reverse,
 guards antes/depois, larguras16/32/64 e as quatro operações de bits. São1.664
 vetores (104variantes ×16entradas), além dos4.096 casos gerados existentes.
+
+
+### Índices limitados em caminhos que convergem
+
+Quando a prova local não basta, o planejador percorre os predecessores de cada
+acesso BT/BTS/BTR/BTC estático. Todos os caminhos precisam estabelecer um limite;
+o limite da junção é o maior deles. AND positivo até 65535 e MOVZX byte/word
+continuam aceitos. SHR com contador imediato considera a máscara de contador
+real da CPU e o destino de 32 bits que zera a metade alta. Índices de 16 bits
+continuam excluindo valores negativos. O limite máximo dessa prova é 1048575,
+correspondendo a um intervalo protegido de até 128 KiB, sem alocar esses dados.
+
+BSF/BSR precisam excluir zero em cada caminho: TEST/CMP zero/AND seguido de JE
+antes do scan, ou o fallthrough não zero de JE imediatamente após o scan.
+A prova de flags exige o predecessor correto e nenhuma retomada no guard que
+possa reaproveitar flags antigas. Um caminho zero pode convergir depois, desde
+que produza outro índice comprovado. Entradas de função/handlers são valores
+desconhecidos; um produtor completo pode estabelecer novo limite a partir delas.
+Calls, alterações implícitas/parciais e dependências cíclicas sem produtor
+comprovado são recusadas. A busca tem orçamento de 256 instruções visitadas.
+
+O intervalo inteiro continua protegido contra sobreposição com código de
+origem, clone, janelas de patch dos outros selecionados e o limite de endereços
+de usuário. Isso também vale para o último byte de bitsets grandes. Os bytes
+executados permanecem intactos; a prova altera somente a análise de elegibilidade.
+
+A rotina original RVA78b0 passa agora na análise estática: o segundo BTR recebe
+um índice de SHR EDX,13 ou de BSF EDX,EAX com zero excluído. Ambos têm limites
+positivos independentes. O corpus passa a **8656/8777** planos comuns, mais 113
+folhas pequenas selecionadas e 523 métodos com scopes Delphi conferidos. Essa
+rotina não foi adicionada ao conjunto executado da DLL, pois inicializa/altera
+estado do alocador. Isso não é certificação de compilador nem execução do alocador.
+
+Os testes compartilham 160 variantes ×18 entradas (2880 vetores) entre CPU Linux
+ms_abi e Windows, incluindo scans forward/reverse, caminhos alternativos por SHR,
+contadores mascarados e comparações de carry e de todos os bytes (até 128 KiB).
+Permanecem também os 4096 programas/vetores gerados com modelo independente.

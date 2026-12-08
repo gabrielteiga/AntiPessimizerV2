@@ -12,7 +12,7 @@ import (
 func TestNativeMultiwordBitStringsPreserveCarryAndMemory(t *testing.T) {
 	for _, c := range bitStringCPUCases() {
 		t.Run(fmt.Sprintf("%d-%s-%x", c.width, c.mode, c.opcode), func(t *testing.T) {
-			memory, err := windows.VirtualAlloc(0, 131072, windows.MEM_RESERVE|windows.MEM_COMMIT, windows.PAGE_READWRITE)
+			memory, err := windows.VirtualAlloc(0, 262144, windows.MEM_RESERVE|windows.MEM_COMMIT, windows.PAGE_READWRITE)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -63,7 +63,7 @@ func TestNativeMultiwordBitStringsPreserveCarryAndMemory(t *testing.T) {
 				t.Fatal(err)
 			}
 			registered = true
-			initial := bitStringCPUData()
+			initial := bitStringCPUDataForCase(c)
 			observed := make([]byte, len(initial))
 			for _, args := range bitStringCPUInputs() {
 				want, data := bitStringCPUExpected(initial, c.mode, c.width, c.opcode, args[0])

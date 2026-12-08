@@ -50,6 +50,9 @@ func makeScannedBitStringProgram(c bitStringCPUCase, source, pool uint64) bitStr
 }
 
 func bitStringProgramForCase(c bitStringCPUCase, source, pool uint64) []byte {
+	if strings.HasPrefix(c.mode, "join-") {
+		return makeJoinedBitStringProgram(c, source, pool).code
+	}
 	if strings.HasPrefix(c.mode, "scan-") {
 		return makeScannedBitStringProgram(c, source, pool).code
 	}
@@ -148,10 +151,10 @@ func TestBitScanPreservationRejectsEveryPartialAliasAndImplicitDestination(t *te
 	}
 }
 
-func TestPinnedAllocatorFirstBitScanHasLocalProofButWholeRoutineStaysGated(t *testing.T) {
+func TestPinnedAllocatorFirstBitScanHasLocalProof(t *testing.T) {
 	// Original RVA 79d9..7a3e, pinned DLL: nonzero AND/JE, BSF EAX,ESI,
-	// unrelated writes/branches, BTR [RIP],EAX. Its other path at 7c06 merges
-	// different arithmetic producers and is deliberately still unsupported.
+	// unrelated writes/branches, BTR [RIP],EAX. The other access at 7c06
+	// separately requires the graph proof of both reaching producers.
 	code, err := hex.DecodeString("2335ddc11c000f848f0000000fbcc64c8d05d1c11c004c8d0c8500000000438b0c080fbcc967428d0cc9488d3d36c21c00678d34cd00000000488d3c77488b7708488b56084889570848893a4839d77514bafeffffffd3c24321140875070fb3057ec11c00")
 	if err != nil {
 		t.Fatal(err)

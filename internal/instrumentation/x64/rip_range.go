@@ -44,6 +44,9 @@ func checkedBodyMemoryRange(instructions []leafInstruction, index int, target ui
 				maximum, ok = scannedBitIndexBound(instructions, index, reg, resumeEntries)
 			}
 			if !ok {
+				maximum, ok = joinedBitIndexBound(instructions, index, reg, resumeEntries)
+			}
+			if !ok {
 				return ripRange{}, false
 			}
 			// Register-indexed BT addresses whole words, even for the last partial word.
