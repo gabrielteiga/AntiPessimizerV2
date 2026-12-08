@@ -37,67 +37,70 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 - Distinguir análise estática, execução de fixtures e certificação de compilador.
   Sampling não mede calls. Não apresentar contagens estáticas como paridade.
 
-## Main conferida e próximo bloco
+## Main conferida e entregas recentes
 
-Main integrada até **#134**, SHA `8ebe12d4483497a791475ed3a89669b8e5bcfd47`,
-árvore `afab4fe8daaff8923807784f471a4a620b37626d`, igual ao head aprovado
-`73d0e0be0df872fff2b8dff2f14b6f8d884d119f`. Cinco checks passaram: Go48083737248,
-owner48083737148/48083642874. Pós-merge Go48084805489 e owner48084805480 aprovados.
-#133 já tinha pós-merge Go48067700147 e owner48067699580 aprovados; #132 também
-aprovado em Go48066483435/owner48066483259. Não reaplicar #126–#134.
+Main integrada até **#135**, SHA `d29a2969c5047e4c8168904336282509d49ad91f`,
+árvore `e93c087c738893da61462a0597833ae7d5a23b0a`, igual ao head aprovado
+`2d93430f1b0b3ce05198ca65f03c10f4b3165ee7`. Cinco checks passaram: Go48089480241,
+owner48089480180/48089462462. Pós-merge Go48091087921 e owner48091088090 aprovados. #134 tinha pós-merge Go48084805489/owner48084805480 aprovados;
+#133 Go48067700147/owner48067699580 e #132 Go48066483435/owner48066483259 aprovados.
+Não reaplicar #126–#135. Main local pode precisar de fast-forward; preservar edits.
 
-#134 prova todos os predecessores de um acesso estático de bits, unindo o maior
-limite. AND/MOVZX e SHR imediato com máscara real de contador, alias32→64,
-BSF/BSR com zero excluído em cada caminho. Entradas/resumes desconhecidos,
-calls, implicit/partial writes e ciclos sem definição comprovada são recusados.
-Orçamento de256instruções, índice até1048575, span inteiro até128KiB. Não aloca
-esse bitset; o limite serve à análise de sobreposição. Bytes executados intactos.
+#134: prova de todos os predecessores de acessos estáticos de bits. Junção usa
+maior limite; AND/MOVZX, SHR imediato com máscara real/alias32→64, BSF/BSR com
+zero excluído em cada caminho. Resumes/entradas desconhecidos, calls, alterações
+implícitas/parciais e ciclos sem definição comprovada são recusados. Orçamento
+256instruções, índice até1048575, span inteiro até128KiB; nenhuma alocação desse
+bitset na análise. Bytes executados intactos. Last-byte e janelas selecionadas
+continuam protegidos. CPU/Windows160variantes×18índices=2880vetores, mais4096gerados.
 
-RVA78b0 aceita estaticamente ambos os BTR: o segundo une SHR EDX,13 (até524287)
-e BSF EDX,EAX não zero (até31). Não executar o alocador sem prova de estado.
-Contagem estática **8656/8777**,113 folhas pequenas,523 scopes; não ampliar a
-contagem das26rotinas realmente executadas. Restam8 rotinas comuns fora desse
-subconjunto além das113 folhas que usam seleção pequena explícita.
+RVA78b0 agora tem ambos os BTR comprovados: o segundo une SHR EDX,13 (até524287)
+e BSF EDX,EAX não zero (até31). Corpus **8656/8777** planos comuns,113 folhas pequenas,
+523 scopes. Restam8 rotinas comuns fora desse subconjunto, além das113 folhas
+que requerem seleção pequena explícita. Não apresentar contagem estática como
+paridade/execução. Go/vet/race x64 e cross-vet/build Windows passaram na entrega.
 
-Corpus CPU/Windows:160 variantes ×18 índices=2880 vetores, carry e até128KiB
-comparados por inteiro, mais4096gerados. Windows executou as160variantes,
-incluindo8grandes, e o modelo gerado; nenhum teste enfraquecido. Oracle C Linux
-isolado mapeia256KiB com código RX/dados RW, sem prova SEH/Delphi. Testes locais
-Go/vet/race x64 com DLL fixada e cross-vet/build Windows passaram. README agora
-explicita `cc`/ms_abi nos testes Linux amd64; apps continuam sem CGO.
+#135: ensaio executado do alocador78b0 após inicializarRTL e esperar worker sair.
+Confere trio de ponteiros78b0/7c80/7ea0 na tabela1a8c78 sobASLR, usa par de
+alocação/liberação daDLL e não o heapCRT. Sem patch do fonte.100pares baseline+
+100relocados,2buffers vivos por par,16tamanhos1..65536; confere alinhamento/RW,
+não sobreposição/todos os bytes e o buffer vivo após liberar seu par.
+**400alloc/free**,1897178bytes solicitados,**200calls/returns instrumentados**,
+0unwinds/capturas/frames abertos/abandonados/incompletude,10MHz. Não prova todos
+os caminhos do alocador, múltiplas threads, endurance ou versão de compilador.
 
-Worktree integrado `AntiPessimizerV2-merged-bit-indices`, branch
-`feat/prove-bit-index-joins`. Main local ainda pode precisar de fast-forward.
-Preservar todos os worktrees. Credencial Git voltou em08/12; helper
-`!gh auth git-credential`, não repetir pedido se autenticação válida.
+Verificador de plano simples separado confere unwind carregado, thunk e ID/kind;
+ID/prólogo corrompidos recusados. Scopes anteriores mantêm validação própria.
+JSON/NDJSON allocator separados com nomes em minúsculas. Artefato16180971958,
+run48089480241, em `/workspace/work/evidence/reference-delphi-48089480241`.
+SHA JSON `f81d3bb0e22410bf78c1d1e62b1a3c5725003e19ed3c8d82c113453a07d4acc9`.
+Primeiro head534d07b também executou o caso; seu JSON tinha campos capitalizados
+(artefato16181000513/run48088307263), não usar como formato final.
+
+Worktrees integrados: `AntiPessimizerV2-merged-bit-indices` e
+`AntiPessimizerV2-allocator-reference`. Não remover outros worktrees/alterações.
+Credencial Git voltou em08/12; helper`!gh auth git-credential`, não pedir nova
+conexão se válida. README explicita cc/ms_abi nos testes Linux; apps semCGO.
 
 Artefatos#132 em `/workspace/work/evidence/reference-delphi-48065499494`:
-2600 pares de26rotinas; catch200/100/100, typed200/200/0 com104EReadError,
-nested800/400/400 e zero frames abertos/abandonados/incompletude. Scopes herdados
-e padding do#128 preservam todos os bytes executáveis e exigem APHOOKK.
+2600pares de26rotinas sem inicialização; catch200/100/100, typed200/200/0 com104
+EReadError e nested800/400/400 completos. O alocador#135 usaRTL inicializado e
+fica separado dessas26rotinas. Scopes herdados/padding#128 mantêm bytes de código.
 
-## Bloco atual: execução do alocador original
+## Bloco atual: nomes Unicode
 
-Branch `test/reviewed-reference-allocator`, worktree
-`/workspace/work/AntiPessimizerV2-allocator-reference`, baseado na main#134.
-Nova opção isolada `allocator` no filho APReferenceException: inicializaRTL,
-espera worker original sair, confere tabela78b0/7c80/7ea0 em1a8c78 sobASLR e
-usa o par de alocação/liberação confirmado. Sem patch do fonte ou heapCRT.
-100pares baseline+100instrumentados,2buffers por par,16tamanhos1..65536, todos
-liberados pelo par daDLL; testa dados vivos após liberar o outro buffer.
-Espera200calls/returns instrumentados,0unwind,400alloc/free totais e métricasGo.
-
-Novo verificador de plano simples compara unwind original carregado, thunk,
-ID/kind; rejeita ID/prólogo corrompidos sem alterar testes de scopes existentes.
-Artefatos allocator JSON/NDJSON separados e coleta na CI. Teste portável confere
-trio no arquivo fixado; MinGW strict/O1/O2, suíteGo/vet e cross-vet/build passaram.
-PR#135, primeiro head534d07b: Windows executou o caso com400alloc/free,
-1897178bytes solicitados,200entradas/retornos,0unwinds/capturas e métricas completas
-(10MHz). Artefato16181000513/run48088307263 em
-`/workspace/work/evidence/reference-delphi-48088307263`; JSON SHA
-05975b9dbde2dbcffdebac394616480195c8da5d06bee8a30ba8b5a244d70062.
-Ajuste final mantém os nomes JSON do protocolo allocator em minúsculas; requer
-novos checks no head exato antes de merge. Não é compilador ou ensaio prolongado.
+Branch `feat/td32-unicode-name-lengths`, worktree `AntiPessimizerV2-unicode-names`,
+baseado na main#135. DisplayName mantém primeiro a leitura por bytes; se falhar,
+aceita comprimentos por componente em UTF-16, seguindo Length/Copy UnicodeString
+na CPU64 de JclPeImage.pas6708–6745 da revisão fixada. Não interpreta parâmetros,
+nem altera nomes brutos/tabelaUTF-8. Ambiguidade preserva preferência por bytes.
+Recusa metade de par substituto, comprimento0/overflow/truncamento e UTF-8 inválido
+nos componentes. Nome de unidade não passa por demangling; limite256bytes/hash
+mantido. Catálogo/ASLR com FB09 confirmam RVA/tamanho e fonte bruto intactos.
+72combinações UTF8/UTF16, casos negativos/suplementares e fuzz363310execuções
+passaram; suíteGo/vet, raceSymbols e cross-vetWindows completos passaram.
+Publicar em PR e exigir cinco checks no head exato, árvore igual e pós-merge.
+Não confundir fonte conferida/fixtures com execução Pascal/compilador10.4.
 
 ## Endurance concluída, evidência e limites
 
@@ -134,19 +137,18 @@ metadados derivados, não emissão de compilador. APHOOKK, sem saves locais Delp
 ## PR #61: aceitação licenciada, ainda draft
 
 Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`, sincronizada
-com main#134 num push consolidado. Consultar SHA atual e checks remotos; seis
-arquivos de aceitação próprios diferem da main. Manter draft até TODOS os
-checks do SHA exato, inclusive licenciado, passarem; conferir CI pós-merge.
+com main#135 num push consolidado. Consultar SHA atual e checks remotos; seis
+arquivos próprios de aceitação diferem da main. Manter draft até TODOS os checks
+do SHA exato, inclusive licenciado, passarem, e conferir CI pós-merge.
 
-Head conferido do PR#61: `373ba9904a35d05529e4d742010433d2c732baf3`, main#134.
-Cinco checks públicos aprovados (Go48085046316, owner48085046130/48085030625).
-Licenciado48085030754/job147543565826 queued, runner vazio e zero steps.
-O candidato antigo48067891587 foi cancelado só após reconfirmar queued/semrunner/
-semsteps, liberando a reserva da fila; nenhuma execução real foi interrompida.
-Workflow agora `cancel-in-progress:false`, preserva teste real em andamento.
-A fila do GitHub pode reter uma reserva de candidato antigo semrunner; antes de
-liberá-la, reconfirmar estado/job/steps. Não cancelar execução efetiva. Head novo
-exige seus próprios checks e aceitação. Não repetir sync sem entrega/falha real.
+Head atual do PR#61: `6912be98988d4b0ac7f4808785be87edd236dcda`, contém main#135.
+Cinco checks públicos aprovados: Go48091433456 e owner48091433479/48091412540.
+Licenciado48091412465/job147566019010 queued, runner vazio, zero steps.
+Workflow cancel-in-progress:false preserva teste real em execução. Candidato
+anterior48085030754 foi cancelado só após verificar queued/semrunner/semsteps,
+liberando reserva antiga. Atualizar somente após nova entrega/falha, sem cancelar
+execução efetiva. Novo head precisa de todos os próprios checks; manter draft.
+Descrição do PR registra head, links e resultados, não confiar em estado antigo.
 
 Histórico consultado não tinha artefatos próprios licenciados disponíveis;
 inventário de runners retornou403 e não prova inexistência. Não repetir sync
