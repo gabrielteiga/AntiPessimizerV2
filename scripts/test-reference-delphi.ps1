@@ -20,8 +20,10 @@ $env:AP_REFERENCE_DELPHI_REPORT = Join-Path $Output 'reference-delphi.json'
 $env:AP_REFERENCE_DELPHI_EXCEPTION_REPORT = Join-Path $Output 'reference-delphi-exceptions.json'
 $env:AP_REFERENCE_DELPHI_ENDURANCE_SECONDS = $EnduranceSeconds
 try {
-    go test -v -count=1 -timeout=45s ./internal/instrumentation/x64 -run '^TestReferenceDelphi(ReviewedRoutinesPreserveNativeResults|StaticPlanCoverage|InheritedScopeChainsPreserveCode|PaddedInheritedScopesPreserveCode)$'
+    go test -v -count=1 -timeout=45s ./internal/instrumentation/x64 -run '^TestReferenceDelphi(ReviewedRoutinesPreserveNativeResults|StaticPlanCoverage|MemoryManagerTrio|InheritedScopeChainsPreserveCode|PaddedInheritedScopesPreserveCode)$'
     if ($LASTEXITCODE -ne 0) { throw 'Reviewed original Delphi routines changed results after relocation' }
+    go test -v -count=1 -timeout=45s ./internal/instrumentation/native -run '^TestReferenceDelphiAllocatorPreservesOwnedBuffers$'
+    if ($LASTEXITCODE -ne 0) { throw 'Original allocator changed owned buffers, frees or native metrics' }
     go test -v -count=1 -timeout=45s ./internal/instrumentation/native -run '^TestReferenceDelphiExceptionHandlerPreservesCatchAndReraise$'
     if ($LASTEXITCODE -ne 0) { throw 'Original Delphi handler, native events or Go accounting changed behavior' }
     go test -v -count=1 -timeout=45s ./internal/instrumentation/native -run '^TestReferenceDelphiNestedExceptionSearchPreservesReentrantFrames$'
