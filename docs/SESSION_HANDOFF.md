@@ -39,48 +39,30 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main conferida e próximo bloco
 
-Main integrada até **#131**, SHA `24410b6b29c84725a837796bb866a2588941bfcc`.
-Árvore `729b5bf65ced802cf92c7139e28030d3165ea158`, igual ao head aprovado
-`b0f03efe14b5b796f3be405f4d3c61ace88d00a0`. Cinco checks do head passaram
-(Go 47925694551; owner 47925694588/47925431021). Pós-merge Go 47926847373 e
-owner 47926847739 aprovados. Não reaplicar #126–#131.
+Main integrada até **#132**, SHA `e93646d731d2a54f501cae73af7e546629527a13`.
+Head aprovado `7d6a5d5ca8277e68bb613d7099de268c77327b09`, cinco checks success:
+Go48065499494, owner48065499098/48065049899. Árvore pós-fetch igual ao head.
+Pós-merge Go48066483435 em andamento, owner48066483259 success. Reconsultar.
+Não reaplicar #126–#132; #131 já tinha pós-merge aprovado47926847373.
 
-| PR | Entrega | Pós-merge Go aprovado |
-|---|---|---|
-|126|Spans RIP/absolutos completos e 4096 comparações nativas|47916863411|
-|127|Máscara obrigatória para índices de bits, carry/memória 16/32/64|47918614453|
-|128|Scopes Delphi herdados com padding inalcançável, APHOOKK|47919902654|
-|129|Todas as 16 CMOV, modelo independente de flags e seleção estática|47922569447|
-|130|Endurance do construtor válido, sem Worker repetida/nil-fault|47924222419|
-|131|Referências de memória entre entradas selecionadas e landings que burlam máscaras|47926847373|
+#132: limites de AND/MOVZX byte/word e aliases32→64, guard CMP/JA conferido,
+intervalo inteiro até8192bytes. Corpus **8655/8777** planos comuns,113 folhas
+pequenas e523 scopes. Novos RVAs estáticos38f70/3db00/14fe60/172010;78b0 recusada.
+4096 programas/vetores e784 testes de bitset original/clone/modelo passaram em
+CPU Linux ms_abi e Windows no SHA aprovado. Não certifica compiler/SEH no Linux.
+Resultados longos e hashes estão integrados. Credencial Git voltou em08/12;
+helper local `!gh auth git-credential`. Não repetir pedido se autenticação válida.
 
-Bloco seguinte: branch `feat/prove-static-bit-string-bounds`, worktree
-`/workspace/work/AntiPessimizerV2-bit-string-bounds`. Está atualizado com main
-#131; modificações preservadas após interrupção por credencial Git expirada.
-Em 08/12 a autenticação voltou a funcionar e o fetch integrou o merge #131 sem
-alterar o código local. Helper local `!gh auth git-credential` configurado. Não
-repetir pedidos de autenticação se a conexão já estiver válida.
-
-O bloco amplia bitsets para limites positivos por AND/MOVZX de byte/word,
-incluindo alias de destino 32 bits que zera o índice 64 bits. CMP unsigned + JA
-para depois do acesso pode limitar o word a byte; nenhum branch ou landing pode
-burlar o produtor/comparação. Protege o intervalo inteiro até 8192 bytes. Índices
-16 bits devem excluir o bit de sinal; MOVZX word para destino word não é aceito.
-
-Na branch são **8655/8777** planos comuns, mais 113 folhas pequenas e 523 scopes.
-Main #131 ainda tem 8651 comuns. Quatro RVAs têm provas estáticas novas:
-38f70, 3db00, 14fe60 e 172010; 78b0 permanece recusada. Não aumentar a contagem
-de rotinas Delphi executadas por essa análise estática. Não retirar checks.
-
-Testes: 4096 programas/vetores originais/clones versus modelo e 56 variantes de
-bitsets × 14 índices, com carry e todos os 8192 bytes comparados. Subprocesso C
-Linux amd64 usa ms_abi para executar a convenção Win64 com seis argumentos e
-helpers que clobberam GPR/XMM/MXCSR. RX para código, RW para dados, deadline e
-isolamento por processo; exige cc. **Não valida SEH/unwind Windows ou Delphi.**
-Novos testes Windows equivalentes compilados; a execução efetiva é obrigatória
-na CI do novo SHA. Local: suíte Go completa, vet, race x64 com corpus fixado e
-cross-vet/build Windows passaram. Publicar por PR, exigir todos os checks do
-head exato, comparar árvore e conferir pós-merge.
+Próximo bloco: branch `feat/prove-guarded-bit-scan-indices`, worktree
+`/workspace/work/AntiPessimizerV2-scanned-bit-indices`, baseado no merge real#132.
+Adiciona prova local de BSF/BSR com entrada zero excluída por TEST/CMP/AND+JE
+antes ou JE logo após scan; índice preservado por até32instruções e nenhum
+branch/landing interior. Calls/implicit writes/aliases parciais invalidam prova.
+O primeiro BTR do alocador78b0 tem prova isolada; seu segundo caminho com merges
+continua recusado. Corpus estático permanece8655. Casos CPU/Windows agora104×16
+(1664vetores) mais4096gerados; carry e8192bytes comparados. Local race x64 com
+DLL fixada, suíte Go completa/vet e cross-vet/build Windows passaram. Publicar
+em PR e exigir todos os checks do head exato, mais pós-merge; não misturar#61.
 
 ## Endurance concluída, evidência e limites
 
