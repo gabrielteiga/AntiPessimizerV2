@@ -33,4 +33,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Catch/resume SEH target build failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Reference-only native language bridge build failed' }
 & $gcc -m64 -std=c11 -O1 -Wall -Wextra -Werror -municode -static-libgcc -o (Join-Path $Output 'APReferenceException.exe') ./native/reference_exception_windows.c
 if ($LASTEXITCODE -ne 0) { throw 'Isolated original Delphi exception child build failed' }
+& $gcc -m64 -std=c11 -O2 -Wall -Wextra -Werror -municode -static-libgcc -o (Join-Path $Output 'APReferenceMove.exe') ./native/reference_move_windows.c
+if ($LASTEXITCODE -ne 0) { throw 'Reviewed Move child build failed' }
 Write-Host "Native producer and controlled workload built in $Output"

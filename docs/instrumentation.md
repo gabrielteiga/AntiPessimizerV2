@@ -1505,3 +1505,40 @@ Relatórios próprios `reference-delphi-allocator.json` e métricas NDJSON são
 salvos na CI. Os testes Linux verificam a tabela do arquivo fixado; execução e
 ownership dependem do Windows. O caso é finito, de uma thread, sem alegar todos
 os caminhos do alocador, endurance ou certificação de Delphi10.4.
+
+## Move SSE/AVX conferido no original
+
+O corpo de 614 bytes em RVA98c0 da DLL fixada ganha uma permissão específica,
+com fingerprint `20e809cd5c108b269db88ada7a4c81d146b81c83083f2dc82120e8da79426216`.
+Somente os deslocamentos RIP e da saída externa são normalizados. Todos os
+opcodes, registradores, tamanhos, condições e destinos internos permanecem
+conferidos. Esse Move recebe ponteiros/tamanho por RCX/RDX/R8; seus caminhos
+AVX carregam YMM0..2 antes de usá-los e executam VZEROUPPER antes de retornar.
+Não tem argumento/retorno vetorial; não autoriza vectorcall ou AVX arbitrário.
+
+O decoder geral continua recusando VEX/EVEX/XOP. Nesse corpo completo e sem
+frame, dez formas VEX conhecidas recebem descrições de prova de 32 bytes,
+com seus bytes reais preservados. SFENCE e o padding LEA com prefixo FS
+mantêm as instruções originais. A descrição de memória do store não temporal
+conserva toda a largura e a barreira continua sendo executada. Sem a assinatura
+completa, nenhuma dessas permissões é herdada por outro método.
+
+A saída condicional para RVA9880 precisa estar na seleção e mantém as regras
+de cohort/tail-frame existentes. Leituras estáticas de flags/limiares continuam
+sujeitas a faixas PE e sobreposição com patches; a assinatura não substitui
+essas verificações. Saves/unwind/handlers não conferidos não ganham permissão.
+
+O novo filho próprio carrega a DLL sem inicializar RTL e compara o original e
+a cópia com CRT memmove: 31 comprimentos de 0 a 65536, seis alinhamentos, sete
+layouts (incluindo sobreposição nas duas direções, igualdade e páginas sem
+acesso nas bordas). Dois modos SSE sempre executam; cached/streaming AVX só
+executam após CPUID e XCR0 confirmarem suporte. São 2604 ou 5208 chamadas por
+modo baseline/instrumentado, mais 450 tail calls escalares instrumentadas.
+O callback nativo e o consumidor Go exigem as contagens exatas, zero perdas,
+retornos completos, médias e conservação dos tempos inclusivos/exclusivos.
+O artefato registra se AVX realmente executou. As tabelas dinâmicas e o patch
+da rotina auxiliar são retirados no filho. Nenhum arquivo EXE/DLL é alterado.
+
+`reference-delphi-move.json` e `reference-delphi-move-metrics.ndjson` ficam nos
+artefatos da CI. O ensaio é finito, de uma thread e sem TDS; não certifica
+o compilador Delphi10.4 nem cobertura geral de instruções AVX.
