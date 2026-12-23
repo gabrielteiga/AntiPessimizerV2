@@ -92,6 +92,21 @@ func TDS() []byte {
 	return b
 }
 
+// TDSWithName replaces Lab.Hot's primary name in the same synthetic FB09 record.
+// Names up to 255 bytes use the one-byte NameLen form exercised by this fixture.
+func TDSWithName(name string) []byte {
+	if len(name) > 255 {
+		panic("fixture name exceeds one-byte NameLen")
+	}
+	b := append([]byte(nil), TDS()[:100]...)
+	b = append(b, byte(len(name)))
+	b = append(b, name...)
+	b = append(b, 0, 'F', 'B', '0', '9', 0, 0, 0, 0)
+	binary.LittleEndian.PutUint32(b[44:], uint32(6+len(name)))
+	binary.LittleEndian.PutUint32(b[len(b)-4:], uint32(len(b)))
+	return b
+}
+
 // TDSWithSource adds a single file and two lines in a chained TD32 directory.
 func TDSWithSource() []byte {
 	b := TDS()[:109]

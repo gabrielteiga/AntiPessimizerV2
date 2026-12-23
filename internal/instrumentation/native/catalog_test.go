@@ -194,3 +194,41 @@ func TestCatalogUnitContributionKeepsGlobalSymbolsSelectable(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogMangledLookupRetainsOnePhysicalSelection(t *testing.T) {
+	for _, raw := range []string{"_ZN3Lab3HotEi", "_ZN4Ação7TÁrvore3RunEv"} {
+		directory := t.TempDir()
+		path := filepath.Join(directory, "owned.exe")
+		if err := os.WriteFile(path, testfixture.Image(false), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "owned.tds"), testfixture.TDSWithName(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := ReadCatalog(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(c.Procedures) != 1 || len(c.Aliases) != 1 {
+			t.Fatal(c)
+		}
+		p, alias := c.Procedures[0], c.Aliases[0]
+		if alias.ID != p.ID || alias.Name != raw || p.Name == raw {
+			t.Fatal(c)
+		}
+		for _, selected := range [][]SelectedProcedure{c.Match(nil, []string{raw}), c.Match(nil, []string{p.Name, raw}), c.Search(raw, "")} {
+			if len(selected) != 1 || selected[0] != p {
+				t.Fatal(selected)
+			}
+		}
+		// Changing only the overload encoding must invalidate catalog identity,
+		// although the executable and readable name remain exactly the same.
+		if err := os.WriteFile(filepath.Join(directory, "owned.tds"), testfixture.TDSWithName(raw+"d"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		next, err := ReadCatalog(path)
+		if err != nil || c.CatalogID == next.CatalogID || c.ImageID != next.ImageID || next.Procedures[0] != p {
+			t.Fatal(c, next, err)
+		}
+	}
+}

@@ -109,3 +109,23 @@ func TestCaptureOutputNeverOverwritesFile(t *testing.T) {
 		t.Fatal("catalog/output mode accepted")
 	}
 }
+
+func TestRawMangledNameSelectsReadableCatalogEntryWithoutLaunching(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "app.exe")
+	const raw = "_ZN4Ação7TÁrvore3RunEv"
+	if err := os.WriteFile(path, testfixture.Image(false), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "app.tds"), testfixture.TDSWithName(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, diagnostics bytes.Buffer
+	if err := run(context.Background(), []string{"--image", path, "--list", "--procedure", raw, "--procedure", "Ação.TÁrvore.Run", "--dll", "absent.dll"}, &out, &diagnostics); err != nil {
+		t.Fatal(err)
+	}
+	var c native.Catalog
+	if err := json.Unmarshal(out.Bytes(), &c); err != nil || len(c.Procedures) != 1 || len(c.Aliases) != 1 || c.Procedures[0].Name != "Ação.TÁrvore.Run" || c.Aliases[0].Name != raw || c.Aliases[0].ID != c.Procedures[0].ID {
+		t.Fatal(out.String(), err)
+	}
+}
