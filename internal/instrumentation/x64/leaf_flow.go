@@ -17,6 +17,9 @@ type leafInstruction struct {
 	condition                 byte
 	target                    int
 	requiresPrevious          bool
+	choiceJump                int
+	alternative               uint64
+	restoration               []byte
 }
 type leafBody struct {
 	code        []byte
@@ -93,12 +96,13 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 				if !ok || offsets[epilogue] == 0 {
 					return fail("indirect tail jump requires verified stack restoration")
 				}
-				start = offsets[epilogue] - 1
-				if instructions[start].offset < prologue {
+				// Resolve the complete assignment immediately before restoration.
+				// ADD/LEA RSP and nonvolatile POPs cannot change this volatile
+				// destination. Mark the loads, CMOV and epilogue as one sequence
+				// below so no branch can enter after an address was established.
+				targets, start = indirectTailTargets(code, source, instructions[:offsets[epilogue]], reg)
+				if len(targets) != 0 && instructions[start].offset < prologue {
 					return fail("indirect tail destination must be loaded after the prologue")
-				}
-				if target, ok := staticTailAddress(code, source, instructions[start], reg); ok {
-					targets = []uint64{target}
 				}
 			} else {
 				targets, start = indirectTailTargets(code, source, instructions, reg)
@@ -117,6 +121,23 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 			d.kind, d.requiresPrevious = 6, true
 			if len(targets) == 1 {
 				d.kind, d.length, d.absolute = 5, 5, targets[0]
+			} else if framed || prologue != 0 {
+				// Windows v1 does not recognize JMP reg as an epilogue. Keep
+				// CMOV's chosen register, then branch on its unchanged flags
+				// before restoration to two identical epilogues with direct JMPs.
+				// No stack or argument register is added to the dispatch.
+				epilogue := restored[offset]
+				cmov := offsets[epilogue] - 1
+				instructions[cmov].choiceJump = offset
+				instructions[cmov].condition = code[instructions[cmov].offset+2] & 15
+				instructions[cmov].length += 6
+				for i := cmov + 1; i < len(instructions); i++ {
+					instructions[i].relocated += 6
+				}
+				total += 6
+				d.relocated += 6
+				d.restoration = code[epilogue:offset]
+				d.kind, d.length, d.absolute, d.alternative = 5, 10+len(d.restoration), targets[0], targets[1]
 			}
 			tailTargets = append(tailTargets, targets...)
 		case inst.Len == 2 && code[offset] >= 0x70 && code[offset] <= 0x7f:
@@ -264,6 +285,22 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 			binary.LittleEndian.PutUint32(dst[at:], uint32(delta))
 			continue
 		}
+		if d.alternative != 0 {
+			for i, target := range []uint64{d.absolute, d.alternative} {
+				at := 0
+				if i != 0 {
+					copy(dst[5:], d.restoration)
+					at = 5 + len(d.restoration)
+				}
+				delta := int64(target) - int64(base+512+uint64(d.relocated+at+5))
+				if delta < -1<<31 || delta > 1<<31-1 {
+					return fail("conditional tail target too far from clone")
+				}
+				dst[at] = 0xe9
+				binary.LittleEndian.PutUint32(dst[at+1:], uint32(int32(delta)))
+			}
+			continue
+		}
 		if d.kind == 4 || d.kind == 5 || d.kind == 7 {
 			delta := int64(d.absolute) - int64(base+512+uint64(d.relocated+d.length))
 			if delta < -1<<31 || delta > 1<<31-1 {
@@ -281,6 +318,12 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 			continue
 		}
 		copy(dst, code[d.offset:d.offset+d.inst.Len])
+		if d.choiceJump != 0 {
+			tail := instructions[offsets[d.choiceJump]]
+			delta := tail.relocated + 5 - (d.relocated + d.length)
+			dst[d.inst.Len], dst[d.inst.Len+1] = 0x0f, 0x80|d.condition
+			binary.LittleEndian.PutUint32(dst[d.inst.Len+2:], uint32(int32(delta)))
+		}
 		hasRIP := false
 		for operand, arg := range d.inst.Args {
 			switch arg := arg.(type) {

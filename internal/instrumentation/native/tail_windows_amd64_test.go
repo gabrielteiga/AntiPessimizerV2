@@ -27,6 +27,11 @@ func TestNativeProducerConditionalDirectTailMeasuresBothDestinations(t *testing.
 func TestNativeProducerFramedIndirectTailPreservesUnwind(t *testing.T) {
 	testTailCalls(t, "APTailStart", "APTailFramedIndirect")
 }
+func TestNativeProducerFramedConditionalTailsMeasureBothDestinationsAndUnwind(t *testing.T) {
+	for _, name := range []string{"APTailFramedChoice", "APTailBiasedChoice"} {
+		t.Run(name, func(t *testing.T) { testTailCalls(t, "APTailStart", name) })
+	}
+}
 func TestNativeProducerStaticTailAddressForms(t *testing.T) {
 	for _, name := range []string{"APTailR9Start", "APTailR10Start", "APTailRAXStart", "APTailRegisterChoice", "APTailLiteralStart", "APTailLiteralChoice"} {
 		t.Run(name, func(t *testing.T) { testTailCalls(t, name, "") })
@@ -37,6 +42,7 @@ func testTailCalls(t *testing.T, start, framedStart string) {
 	t.Helper()
 	names := map[string]uint32{start: 1, "APTailMiddle": 2, "APTailWork": 3, "APTailRecursive": 4, "APTailRecursiveStep": 5, "APTailCatch": 6}
 	framed := framedStart != ""
+	framedChoice := framedStart == "APTailFramedChoice" || framedStart == "APTailBiasedChoice"
 	literal := start == "APTailLiteralStart" || start == "APTailLiteralChoice" || framedStart == "APTailFramedLiteral"
 	if literal {
 		names["APTailAbsoluteAddress"] = 10
@@ -44,6 +50,9 @@ func testTailCalls(t *testing.T, start, framedStart string) {
 	if framed {
 		names[framedStart] = 7
 		names["APTailFramedRBP"] = 8
+	}
+	if framedChoice {
+		names["APTailFramedRBPAlternative"] = 11
 	}
 	conditional := start == "APTailConditionalStart" || start == "APTailConditionalDirect" || start == "APTailRegisterChoice" || start == "APTailLiteralChoice"
 	if conditional {
@@ -56,6 +65,10 @@ func testTailCalls(t *testing.T, start, framedStart string) {
 		mode = "3"
 	} else if framedStart == "APTailFramedLiteral" {
 		mode = "10"
+	} else if framedStart == "APTailFramedChoice" {
+		mode = "12"
+	} else if framedStart == "APTailBiasedChoice" {
+		mode = "13"
 	}
 	if mode != "" {
 		o.Args = append(o.Args, "--indirect", mode)
@@ -96,13 +109,16 @@ func testTailCalls(t *testing.T, start, framedStart string) {
 			counts[7] = 11
 			counts[8] = 11
 		}
+		if framedChoice {
+			counts[8], counts[11] = 5, 6
+		}
 		if conditional {
 			counts[2], counts[9] = 6, 5
 		}
 		for id, want := range counts {
 			row := r[id]
 			unwound := uint64(0)
-			if id <= 3 || id == 7 || id == 8 {
+			if id <= 3 || id == 7 || id == 8 && !framedChoice || id == 11 {
 				unwound = 1
 			}
 			if row.Calls != want || row.UnwoundCalls != unwound {
@@ -117,7 +133,7 @@ func testTailCalls(t *testing.T, start, framedStart string) {
 			r[3].InclusiveTicks != r[3].ExclusiveTicks {
 			t.Fatal("tail child times do not balance", r)
 		}
-		if framed && (r[7].InclusiveTicks != r[7].ExclusiveTicks+r[8].InclusiveTicks || r[8].InclusiveTicks != r[8].ExclusiveTicks+r[1].InclusiveTicks) {
+		if framed && (r[7].InclusiveTicks != r[7].ExclusiveTicks+r[8].InclusiveTicks+r[11].InclusiveTicks || r[8].InclusiveTicks+r[11].InclusiveTicks != r[8].ExclusiveTicks+r[11].ExclusiveTicks+r[1].InclusiveTicks) {
 			t.Fatal("restored frame tail times do not balance", r)
 		}
 		if r[4].InclusiveTicks != r[4].ExclusiveTicks+r[5].ExclusiveTicks {

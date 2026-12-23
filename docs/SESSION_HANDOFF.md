@@ -1,6 +1,6 @@
 # Retomada do AntiPessimizerV2
 
-Atualizado em 08/12/2026. Retomar o repositório existente e consultar o remoto;
+Atualizado em 23/12/2026. Retomar o repositório existente e consultar o remoto;
 não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Objetivo e instruções permanentes
@@ -39,19 +39,34 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main conferida e entregas recentes
 
-Main integrada até **#136**, SHA `cb36a513c417180112652fcb8b141999c93e9245`,
-árvore `3af5b7e7db5c2a7fcff614ab875fb0dcc75ff50f`, igual ao head aprovado
-`bd052c7d73ce5b7544c830cc3559ce0aaee8db50`. Cinco checks passaram:
-Go48106941298, owner48106940851/48106877360. Pós-merge Go48108460036 e
-owner48108460165 aprovados. Não reaplicar #126–#136.
+Main integrada até **#137**, SHA `a939aa163a279c80937a525a8cf617441ddc68da`.
+Os cinco checks do head `0388392927aba03f14d44e76cb0560cf8d3c5004` passaram;
+merge por SHA esperado e pós-merge Go51430382385/owner51430382356 aprovados.
+Não reaplicar #126–#137.
 
 #136: nomes `_ZN` tentam bytes primeiro e unidades UTF-16 se falhar, segundo
 Length/Copy da JCL CPU64 conferida; preserva raw TD32, RVA/size e limite256.
-72combinações/duas convenções, suplementares/negativos, FB09/ASLR e fuzz local
-363310execuções; não certifica nomes de um compilador sem executá-lo.
+#137: grafia mangled original vira alias pesquisável do procedimento legível.
+Sobrecargas em RVAs distintos continuam distintas; aliases do mesmo intervalo
+não duplicam ID, patch ou métricas. Testes cobrem Unicode/ASLR/catálogo/CLI.
+Nenhum desses blocos certifica um compilador sem executá-lo.
 
-Próximo bloco: consulta pelo nome mangled como alias do nome legível, sem mudar
-ID/hook/métricas, com testes de sobrecargas/Unicode/ASLR/catálogo/CLI.
+Incremento desta retomada: branch `feat/framed-conditional-tail`, baseada nessa
+main. O planejador prova duas cargas estáticas e CMOV imediatamente antes de
+ADD/LEA RSP + POPs verificados, sem handler. Ambos os destinos precisam estar
+selecionados, e ramos não podem entrar no meio da sequência. Reusa o contrato
+nativo existente; não muda limites ou protocolo. Testes portáveis cobrem
+16 condições × 4 pares × 2 frames, DIR64/ASLR e rejeições. Testes Windows
+cobrem RtlVirtualUnwind em cada fase e duas escolhas com três threads,
+seis argumentos, contagens, médias, tempos inclusivos/exclusivos e exceção real.
+O primeiro candidato foi recusado no Windows: JMP reg depois dos POPs não é
+epílogo reconhecido por unwind v1. A correção conserva CMOV/registrador e usa
+Jcc antes de dois epílogos idênticos terminados em E9. O teste mantém a cobrança
+de SP/PC/GPR em ambos os epílogos e no dispatch. O oráculo CPU Linux acrescenta
+1.152 comparações original/cópia, todas as condições e seis argumentos.
+Consultar PR/checks do SHA atual antes de integrar; não confundir esses alvos
+próprios C/assembly com emissão Delphi. Suíte Go/race, vet e cross-vet/build
+Windows passaram localmente; a execução Windows continua sendo gate obrigatório.
 
 #134: prova de todos os predecessores de acessos estáticos de bits. Junção usa
 maior limite; AND/MOVZX, SHR imediato com máscara real/alias32→64, BSF/BSR com
@@ -94,21 +109,6 @@ Artefatos#132 em `/workspace/work/evidence/reference-delphi-48065499494`:
 EReadError e nested800/400/400 completos. O alocador#135 usaRTL inicializado e
 fica separado dessas26rotinas. Scopes herdados/padding#128 mantêm bytes de código.
 
-## Bloco atual: nomes Unicode
-
-Branch `feat/td32-unicode-name-lengths`, worktree `AntiPessimizerV2-unicode-names`,
-baseado na main#135. DisplayName mantém primeiro a leitura por bytes; se falhar,
-aceita comprimentos por componente em UTF-16, seguindo Length/Copy UnicodeString
-na CPU64 de JclPeImage.pas6708–6745 da revisão fixada. Não interpreta parâmetros,
-nem altera nomes brutos/tabelaUTF-8. Ambiguidade preserva preferência por bytes.
-Recusa metade de par substituto, comprimento0/overflow/truncamento e UTF-8 inválido
-nos componentes. Nome de unidade não passa por demangling; limite256bytes/hash
-mantido. Catálogo/ASLR com FB09 confirmam RVA/tamanho e fonte bruto intactos.
-72combinações UTF8/UTF16, casos negativos/suplementares e fuzz363310execuções
-passaram; suíteGo/vet, raceSymbols e cross-vetWindows completos passaram.
-Publicar em PR e exigir cinco checks no head exato, árvore igual e pós-merge.
-Não confundir fonte conferida/fixtures com execução Pascal/compilador10.4.
-
 ## Endurance concluída, evidência e limites
 
 Ambos os runs terminaram success com 3600 segundos por modo e 3601 amostras por
@@ -143,19 +143,16 @@ metadados derivados, não emissão de compilador. APHOOKK, sem saves locais Delp
 
 ## PR #61: aceitação licenciada, ainda draft
 
-Branch `test/delphi104-owned`, worktree `AntiPessimizerV2-delphi104`, sincronizada
-com main#135 num push consolidado. Consultar SHA atual e checks remotos; seis
-arquivos próprios de aceitação diferem da main. Manter draft até TODOS os checks
-do SHA exato, inclusive licenciado, passarem, e conferir CI pós-merge.
-
-Head atual do PR#61: `6912be98988d4b0ac7f4808785be87edd236dcda`, contém main#135.
-Cinco checks públicos aprovados: Go48091433456 e owner48091433479/48091412540.
-Licenciado48091412465/job147566019010 queued, runner vazio, zero steps.
-Workflow cancel-in-progress:false preserva teste real em execução. Candidato
-anterior48085030754 foi cancelado só após verificar queued/semrunner/semsteps,
-liberando reserva antiga. Atualizar somente após nova entrega/falha, sem cancelar
-execução efetiva. Novo head precisa de todos os próprios checks; manter draft.
-Descrição do PR registra head, links e resultados, não confiar em estado antigo.
+Branch `test/delphi104-owned`, PR#61 draft. Último head consultado:
+`afee9b372442ae4f15e01e7a5e94fd684f87815d`, contendo main#136. Sete arquivos
+próprios de aceitação diferem da main. Os seis checks públicos passaram
+(Go48108946275, owner48108946226/48108932051, report-contract48108932049).
+O job licenciado147629956372 terminou **cancelled**, sem runner e sem steps;
+não executou dcc64 nem os ensaios. Não tratar como sucesso nem como espera ativa.
+Conferir remoto antes de agir. Sincronizar uma vez após entrega significativa,
+sem repetir pushes enquanto não houver nova entrega/falha. Preservar execução
+licenciada efetiva; cancel-in-progress:false é intencional. Manter draft até
+TODOS os checks do SHA exato, inclusive licenciado, passarem.
 
 Histórico consultado não tinha artefatos próprios licenciados disponíveis;
 inventário de runners retornou403 e não prova inexistência. Não repetir sync

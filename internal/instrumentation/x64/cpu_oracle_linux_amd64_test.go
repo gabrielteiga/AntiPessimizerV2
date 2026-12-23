@@ -34,6 +34,7 @@ func compileCPUOracle(t *testing.T) string {
 type cpuOracleProgram struct {
 	code, pool []byte
 	model      func([6]uint64) (uint64, []byte)
+	image      []byte // optional full-function plan; default remains a leaf
 }
 
 func runCPUOracle(t *testing.T, path string, poolOffset uint32, inputs [][6]uint64, build func(base, pool uint64) cpuOracleProgram) {
@@ -72,17 +73,21 @@ func runCPUOracle(t *testing.T, path string, poolOffset uint32, inputs [][6]uint
 		fail("oracle base", err)
 	}
 	program := build(base, base+uint64(poolOffset))
-	plan, err := BuildLeaf(program.code, base, base+8192, base+32768, base+32768, 1)
-	if err != nil {
-		fail("oracle plan", err)
+	image := program.image
+	if len(image) == 0 {
+		plan, err := BuildLeaf(program.code, base, base+8192, base+32768, base+32768, 1)
+		if err != nil {
+			fail("oracle plan", err)
+		}
+		image = plan.Image
 	}
 	helper := differentialClobberCode()
 	var header bytes.Buffer
-	for _, n := range []uint32{uint32(len(program.code)), uint32(len(plan.Image)), uint32(len(helper)), uint32(len(program.pool)), poolOffset, uint32(len(inputs))} {
+	for _, n := range []uint32{uint32(len(program.code)), uint32(len(image)), uint32(len(helper)), uint32(len(program.pool)), poolOffset, uint32(len(inputs))} {
 		binary.Write(&header, binary.LittleEndian, n)
 	}
 	header.Write(program.code)
-	header.Write(plan.Image)
+	header.Write(image)
 	header.Write(helper)
 	if _, err := input.Write(header.Bytes()); err != nil {
 		fail("oracle program", err)
@@ -129,7 +134,7 @@ func TestGeneratedLeavesMatchCPUThroughWin64CallingConvention(t *testing.T) {
 			}
 			runCPUOracle(t, path, 4096, inputs, func(base, pool uint64) cpuOracleProgram {
 				code, data, model := differentialProgram(0x5eed+program, program%2 != 0)
-				return cpuOracleProgram{code, data, func(args [6]uint64) (uint64, []byte) { return model(args), data }}
+				return cpuOracleProgram{code: code, pool: data, model: func(args [6]uint64) (uint64, []byte) { return model(args), data }}
 			})
 		})
 	}
@@ -143,7 +148,7 @@ func TestBitStringsMatchCPUDataAndCarryThroughWin64CallingConvention(t *testing.
 			runCPUOracle(t, path, 65536, bitStringCPUInputs(), func(base, pool uint64) cpuOracleProgram {
 				code := bitStringProgramForCase(c, base, pool)
 				initial := bitStringCPUDataForCase(c)
-				return cpuOracleProgram{code, initial, func(args [6]uint64) (uint64, []byte) {
+				return cpuOracleProgram{code: code, pool: initial, model: func(args [6]uint64) (uint64, []byte) {
 					return bitStringCPUExpected(initial, c.mode, c.width, c.opcode, args[0])
 				}}
 			})
