@@ -39,10 +39,11 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main conferida e entregas recentes
 
-Main integrada até **#137**, SHA `a939aa163a279c80937a525a8cf617441ddc68da`.
-Os cinco checks do head `0388392927aba03f14d44e76cb0560cf8d3c5004` passaram;
-merge por SHA esperado e pós-merge Go51430382385/owner51430382356 aprovados.
-Não reaplicar #126–#137.
+Main integrada até **#138**, SHA `ce97ca4b9f6f6640833aaaeb82591377941efcb7`,
+árvore `5b387c63366b9f72f4c25614a41094b54af83656`, igual ao head aprovado
+`b68cb1d59cbba6ce59d50ab5e6ee0030d34a4cac`. Cinco checks passaram:
+Go51433909962, owner51433909980/51433897120. CI pós-merge deve ser conferida
+no remoto. Não reaplicar #126–#138.
 
 #136: nomes `_ZN` tentam bytes primeiro e unidades UTF-16 se falhar, segundo
 Length/Copy da JCL CPU64 conferida; preserva raw TD32, RVA/size e limite256.
@@ -51,8 +52,7 @@ Sobrecargas em RVAs distintos continuam distintas; aliases do mesmo intervalo
 não duplicam ID, patch ou métricas. Testes cobrem Unicode/ASLR/catálogo/CLI.
 Nenhum desses blocos certifica um compilador sem executá-lo.
 
-Incremento desta retomada: branch `feat/framed-conditional-tail`, baseada nessa
-main. O planejador prova duas cargas estáticas e CMOV imediatamente antes de
+#138: tail calls condicionais com frame (`feat/framed-conditional-tail`). O planejador prova duas cargas estáticas e CMOV imediatamente antes de
 ADD/LEA RSP + POPs verificados, sem handler. Ambos os destinos precisam estar
 selecionados, e ramos não podem entrar no meio da sequência. Reusa o contrato
 nativo existente; não muda limites ou protocolo. Testes portáveis cobrem
@@ -64,9 +64,9 @@ epílogo reconhecido por unwind v1. A correção conserva CMOV/registrador e usa
 Jcc antes de dois epílogos idênticos terminados em E9. O teste mantém a cobrança
 de SP/PC/GPR em ambos os epílogos e no dispatch. O oráculo CPU Linux acrescenta
 1.152 comparações original/cópia, todas as condições e seis argumentos.
-Consultar PR/checks do SHA atual antes de integrar; não confundir esses alvos
-próprios C/assembly com emissão Delphi. Suíte Go/race, vet e cross-vet/build
-Windows passaram localmente; a execução Windows continua sendo gate obrigatório.
+Os testes Windows passaram no head aprovado e a PR já foi integrada. Não
+confundir esses alvos próprios C/assembly com emissão Delphi. Suíte Go/race,
+vet e cross-vet/build Windows passaram localmente; MinGW compilou o alvo.
 
 #134: prova de todos os predecessores de acessos estáticos de bits. Junção usa
 maior limite; AND/MOVZX, SHR imediato com máscara real/alias32→64, BSF/BSR com
@@ -143,16 +143,20 @@ metadados derivados, não emissão de compilador. APHOOKK, sem saves locais Delp
 
 ## PR #61: aceitação licenciada, ainda draft
 
-Branch `test/delphi104-owned`, PR#61 draft. Último head consultado:
-`afee9b372442ae4f15e01e7a5e94fd684f87815d`, contendo main#136. Sete arquivos
-próprios de aceitação diferem da main. Os seis checks públicos passaram
-(Go48108946275, owner48108946226/48108932051, report-contract48108932049).
-O job licenciado147629956372 terminou **cancelled**, sem runner e sem steps;
-não executou dcc64 nem os ensaios. Não tratar como sucesso nem como espera ativa.
-Conferir remoto antes de agir. Sincronizar uma vez após entrega significativa,
-sem repetir pushes enquanto não houver nova entrega/falha. Preservar execução
-licenciada efetiva; cancel-in-progress:false é intencional. Manter draft até
-TODOS os checks do SHA exato, inclusive licenciado, passarem.
+Branch `test/delphi104-owned`, PR#61 draft. Esta sincronização incorpora
+main#138 de uma vez, após as entregas #137/#138. Somente sete arquivos de
+aceitação diferem da main, incluindo este handoff; implementações integradas
+não são reaplicadas. Conferir o SHA e os checks do candidato no remoto.
+Novos checks públicos e licenciados são obrigatórios; não transferir aprovação
+de candidatos anteriores. A descrição do PR registra os links/status atuais.
+
+Candidato anterior `afee9b372442ae4f15e01e7a5e94fd684f87815d`: seis checks
+públicos passaram, mas o job licenciado147629956372 terminou cancelled, sem
+runner e sem steps. Não executou dcc64 nem ensaios. Nenhum teste de compilador
+em andamento foi cancelado nesta retomada. Sincronizar novamente somente após
+entrega significativa/falha; não repetir pushes enquanto aguardando runner.
+Preservar execução licenciada efetiva; cancel-in-progress:false é intencional.
+Manter draft até TODOS os checks do SHA exato, inclusive licenciado, passarem.
 
 Histórico consultado não tinha artefatos próprios licenciados disponíveis;
 inventário de runners retornou403 e não prova inexistência. Não repetir sync
