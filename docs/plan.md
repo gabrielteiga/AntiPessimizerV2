@@ -1,6 +1,6 @@
 # Plano e estado de implementação
 
-Atualizado em 8 de dezembro de 2026. O alvo é **Delphi 10.4, Windows 10/11 x64**
+Atualizado em 23 de dezembro de 2026. O alvo é **Delphi 10.4, Windows 10/11 x64**
 (Intel ou AMD). Linux valida o núcleo portável. O README é a entrada de uso;
 este documento organiza as entregas e os critérios que ainda faltam.
 
@@ -68,6 +68,9 @@ incluindo a execução Delphi 10.4 e suas medições de custo/operação prolong
    selecionadas, inclusive antes de epílogos ADD/LEA e POPs conferidos. Uma tabela interna de ponteiros `DIR64` admite índices
    conferidos. Índices de bitsets estáticos admitem AND/MOVZX byte/word ou BSF/BSR com zero excluído por guard e preservação local conferida; caminhos que convergem exigem limites independentes em todos os predecessores, com SHR imediato e orçamento de análise limitado. Caminhos desconhecidos continuam recusados. Outros formatos de tabelas, destinos dinâmicos e layouts TD32
    adicionais continuam pendentes.
+   O corpo Move de 614 bytes do original tem reconhecimento próprio: suas
+   cargas/stores YMM de 32 bytes, SFENCE e VZEROUPPER conservam os bytes e a
+   seleção obrigatória do destino escalar. Não habilita AVX geral nem vectorcall.
 3. **Compatibilidade Delphi demonstrada.** As fixtures de integração atuais são
    C/GCC para o fluxo completo. Um ensaio separado compara vinte e seis rotinas conferidas
    da DLL Delphi original com seus corpos relocados; não inclui TDS. Um ensaio separado exige captura/retomada/reraise com o handler real da mesma DLL, inicializando seu RTL num filho próprio; ele cobre um construtor e a worker real com catch tipado Exception, sem certificar uma versão inteira do compilador.

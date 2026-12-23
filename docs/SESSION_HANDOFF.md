@@ -39,10 +39,11 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main conferida e entregas recentes
 
-Main integrada até **#137**, SHA `a939aa163a279c80937a525a8cf617441ddc68da`.
-Os cinco checks do head `0388392927aba03f14d44e76cb0560cf8d3c5004` passaram;
-merge por SHA esperado e pós-merge Go51430382385/owner51430382356 aprovados.
-Não reaplicar #126–#137.
+Main integrada até **#138**, SHA `ce97ca4b9f6f6640833aaaeb82591377941efcb7`,
+árvore `5b387c63366b9f72f4c25614a41094b54af83656`, igual ao head aprovado
+`b68cb1d59cbba6ce59d50ab5e6ee0030d34a4cac`. Cinco checks passaram:
+Go51433909962, owner51433909980/51433897120. Pós-merge Go51435012720 e
+owner51435012679 aprovados. Não reaplicar #126–#138.
 
 #136: nomes `_ZN` tentam bytes primeiro e unidades UTF-16 se falhar, segundo
 Length/Copy da JCL CPU64 conferida; preserva raw TD32, RVA/size e limite256.
@@ -51,8 +52,7 @@ Sobrecargas em RVAs distintos continuam distintas; aliases do mesmo intervalo
 não duplicam ID, patch ou métricas. Testes cobrem Unicode/ASLR/catálogo/CLI.
 Nenhum desses blocos certifica um compilador sem executá-lo.
 
-Incremento desta retomada: branch `feat/framed-conditional-tail`, baseada nessa
-main. O planejador prova duas cargas estáticas e CMOV imediatamente antes de
+#138, já integrada: tail calls condicionais com frame. O planejador prova duas cargas estáticas e CMOV imediatamente antes de
 ADD/LEA RSP + POPs verificados, sem handler. Ambos os destinos precisam estar
 selecionados, e ramos não podem entrar no meio da sequência. Reusa o contrato
 nativo existente; não muda limites ou protocolo. Testes portáveis cobrem
@@ -64,9 +64,9 @@ epílogo reconhecido por unwind v1. A correção conserva CMOV/registrador e usa
 Jcc antes de dois epílogos idênticos terminados em E9. O teste mantém a cobrança
 de SP/PC/GPR em ambos os epílogos e no dispatch. O oráculo CPU Linux acrescenta
 1.152 comparações original/cópia, todas as condições e seis argumentos.
-Consultar PR/checks do SHA atual antes de integrar; não confundir esses alvos
+Os testes Windows passaram no head aprovado; não confundir esses alvos
 próprios C/assembly com emissão Delphi. Suíte Go/race, vet e cross-vet/build
-Windows passaram localmente; a execução Windows continua sendo gate obrigatório.
+Windows passaram localmente, além dos checks exatos e pós-merge.
 
 #134: prova de todos os predecessores de acessos estáticos de bits. Junção usa
 maior limite; AND/MOVZX, SHR imediato com máscara real/alias32→64, BSF/BSR com
@@ -109,6 +109,19 @@ Artefatos#132 em `/workspace/work/evidence/reference-delphi-48065499494`:
 EReadError e nested800/400/400 completos. O alocador#135 usaRTL inicializado e
 fica separado dessas26rotinas. Scopes herdados/padding#128 mantêm bytes de código.
 
+## Bloco em desenvolvimento: Move original
+
+Branch `feat/reviewed-delphi-move`, baseada na main#138. O corpo 614bytes
+RVA98c0 recebe decoder restrito após fingerprint completo, com dez formas
+VEX exatas, largura32, SFENCE e VZEROUPPER preservados. Decoder geral permanece
+fechado para AVX. Exige selecionar o helper9880 (62bytes) e as provas estáticas
+habituais de dados/patches. Permissão não vale para vectorcall ou outros corpos.
+Novo filho próprio sem RTL compara original/cópia/memmove em 31tamanhos×6
+alinhamentos×7layouts×2/4modos. AVX depende de CPUID/XCR0. Exige 2604/5208
+calls principais +450tails, tempos/médias completos por callback real. Buffer
+com guardas verifica sobreposição e acessos nas bordas. Artefatos próprios
+move JSON/NDJSON. Exigir CI Windows no SHA exato antes do merge.
+
 ## Endurance concluída, evidência e limites
 
 Ambos os runs terminaram success com 3600 segundos por modo e 3601 amostras por
@@ -143,16 +156,17 @@ metadados derivados, não emissão de compilador. APHOOKK, sem saves locais Delp
 
 ## PR #61: aceitação licenciada, ainda draft
 
-Branch `test/delphi104-owned`, PR#61 draft. Último head consultado:
-`afee9b372442ae4f15e01e7a5e94fd684f87815d`, contendo main#136. Sete arquivos
-próprios de aceitação diferem da main. Os seis checks públicos passaram
-(Go48108946275, owner48108946226/48108932051, report-contract48108932049).
-O job licenciado147629956372 terminou **cancelled**, sem runner e sem steps;
-não executou dcc64 nem os ensaios. Não tratar como sucesso nem como espera ativa.
-Conferir remoto antes de agir. Sincronizar uma vez após entrega significativa,
-sem repetir pushes enquanto não houver nova entrega/falha. Preservar execução
-licenciada efetiva; cancel-in-progress:false é intencional. Manter draft até
-TODOS os checks do SHA exato, inclusive licenciado, passarem.
+Branch `test/delphi104-owned`, PR#61 draft. Head consultado:
+`a4943fef84ce471bb064fba91c902844f28aa172`, contendo main#138. Sete arquivos
+de aceitação diferem da main. Todos os seis checks públicos passaram:
+Go51435191369, owner51435191323/51435176326, report-contract51435176328.
+Licenciado51435176328/job158938134820 queued, runner vazio e zero steps.
+Consultar remoto antes de agir. O candidato anterior afee9b3 terminou com job
+licenciado cancelled sem ter executado; nunca tratar isso como aceitação.
+Sincronizar somente depois de nova entrega significativa/falha. Preservar
+execução licenciada efetiva; cancel-in-progress:false é intencional. Manter
+rascunho até TODOS os checks, inclusive execução/endurance licenciadas,
+passarem no SHA exato. A descrição do PR registra os resultados atuais.
 
 Histórico consultado não tinha artefatos próprios licenciados disponíveis;
 inventário de runners retornou403 e não prova inexistência. Não repetir sync

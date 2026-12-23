@@ -92,6 +92,8 @@ jobs:
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-static.json
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-allocator.json
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-allocator-metrics.ndjson
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-move.json
+            ${{ runner.temp }}/ap-reference-delphi/reference-delphi-move-metrics.ndjson
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-exceptions.json
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-metrics.ndjson
             ${{ runner.temp }}/ap-reference-delphi/reference-delphi-typed.json
