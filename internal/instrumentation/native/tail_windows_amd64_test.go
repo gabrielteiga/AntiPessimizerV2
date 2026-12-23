@@ -32,6 +32,11 @@ func TestNativeProducerFramedConditionalTailsMeasureBothDestinationsAndUnwind(t 
 		t.Run(name, func(t *testing.T) { testTailCalls(t, "APTailStart", name) })
 	}
 }
+func TestNativeProducerSavedRegisterTailsPreserveArgumentsCountsAndUnwind(t *testing.T) {
+	for _, name := range []string{"APTailSavedStack", "APTailSavedChoice"} {
+		t.Run(name, func(t *testing.T) { testTailCalls(t, "APTailStart", name) })
+	}
+}
 func TestNativeProducerStaticTailAddressForms(t *testing.T) {
 	for _, name := range []string{"APTailR9Start", "APTailR10Start", "APTailRAXStart", "APTailRegisterChoice", "APTailLiteralStart", "APTailLiteralChoice"} {
 		t.Run(name, func(t *testing.T) { testTailCalls(t, name, "") })
@@ -42,7 +47,7 @@ func testTailCalls(t *testing.T, start, framedStart string) {
 	t.Helper()
 	names := map[string]uint32{start: 1, "APTailMiddle": 2, "APTailWork": 3, "APTailRecursive": 4, "APTailRecursiveStep": 5, "APTailCatch": 6}
 	framed := framedStart != ""
-	framedChoice := framedStart == "APTailFramedChoice" || framedStart == "APTailBiasedChoice"
+	framedChoice := framedStart == "APTailFramedChoice" || framedStart == "APTailBiasedChoice" || framedStart == "APTailSavedChoice"
 	literal := start == "APTailLiteralStart" || start == "APTailLiteralChoice" || framedStart == "APTailFramedLiteral"
 	if literal {
 		names["APTailAbsoluteAddress"] = 10
@@ -69,6 +74,10 @@ func testTailCalls(t *testing.T, start, framedStart string) {
 		mode = "12"
 	} else if framedStart == "APTailBiasedChoice" {
 		mode = "13"
+	} else if framedStart == "APTailSavedStack" {
+		mode = "14"
+	} else if framedStart == "APTailSavedChoice" {
+		mode = "15"
 	}
 	if mode != "" {
 		o.Args = append(o.Args, "--indirect", mode)

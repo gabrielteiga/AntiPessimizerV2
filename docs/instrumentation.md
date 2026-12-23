@@ -1542,3 +1542,27 @@ da rotina auxiliar são retirados no filho. Nenhum arquivo EXE/DLL é alterado.
 `reference-delphi-move.json` e `reference-delphi-move-metrics.ndjson` ficam nos
 artefatos da CI. O ensaio é finito, de uma thread e sem TDS; não certifica
 o compilador Delphi10.4 nem cobertura geral de instruções AVX.
+
+## Tail calls com saves primários em memória
+
+Métodos sem handler também podem restaurar SAVE_NONVOL/SAVE_NONVOL_FAR e
+SAVE_XMM128/SAVE_XMM128_FAR antes da transferência selecionada. O prólogo
+continua ligado às ações de unwind originais. O layout exige slots alinhados,
+independentes, dentro da alocação, e registradores distintos dos pushes.
+Todos os reloads precisam conferir opcode, registrador e slot na ordem dos
+metadados, antes do ADD/LEA e POPs. Branches não podem pular nenhum reload.
+O frame pointer empilhado continua aceito; restaurá-lo de um save de memória
+antes da liberação permanece recusado até haver prova própria de interrupção.
+
+Saltos diretos, um endereço estático e duas escolhas por CMOV usam a mesma
+verificação. No último caso, a decisão antecede dois conjuntos completos de
+reloads e epílogos, com E9 reconhecido pelo Windows. Nenhum save é removido
+da tabela de unwind copiada. Não muda protocolo, contagens ou limites.
+
+Os testes cruzam RSP/RBP, NEAR/FAR e três transferências. O Windows restaura
+SP, PC, RBX, RBP e todos os 128 bits de XMM6 em contextos privados antes/depois
+de cada reload, liberação e POP, nos dois epílogos condicionais. O EXE próprio
+confere sentinelas reais RBX/RBP/XMM6 após cada chamada, seis argumentos,
+três threads, contagens, médias, tempos e uma exceção real até o catch CRT.
+Slots sobrepostos, reloads errados ou ignorados e seleções incompletas são
+recusados. Esses alvos C/assembly não certificam emissão do Delphi10.4.
