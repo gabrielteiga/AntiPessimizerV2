@@ -1029,7 +1029,11 @@ Um chamador com frame e sem handler pode carregar um endereço selecionado
 em R11 imediatamente antes de restaurar a pilha com ADD/LEA e POPs conferidos.
 O planejador conserva a restauração e o valor de R11 e emite um salto direto
 ao destino. Ramos precisam executar tanto a atribuição quanto a restauração.
-A escolha entre dois alvos com CMOV exige um chamador sem frame.
+A escolha entre dois alvos com CMOV também pode preceder esse epílogo.
+As duas cargas e o CMOV precisam estar depois do prólogo e imediatamente
+antes da restauração. O salto conserva o registrador volátil escolhido;
+ADD/LEA RSP e os POPs não voláteis conferidos preservam seu valor. Ramos para
+o meio das cargas, o CMOV ou qualquer parte da restauração são recusados.
 
 O teste Windows executa o EXE baseline e a captura instrumentada em três
 threads, com seis argumentos, onze chamadas externas por worker e uma saída
@@ -1159,12 +1163,21 @@ internas já conferidas conservam seu caminho próprio de relocação.
 
 Tail calls podem usar destinos estáticos em RAX/RCX/RDX/R8/R9/R10/R11 por LEA
 relativo a RIP ou MOV com literal. Um par de cargas e CMOV pode escolher entre
-dois destinos em métodos sem frame. Ambos precisam estar selecionados, e nenhum
-branch pode entrar no meio dessa sequência. Com frame, um único destino deve
-ser carregado antes do epílogo completamente conferido; o salto copiado vira
-E9 sem alterar o registrador escolhido, os argumentos ou o retorno original.
+dois destinos, inclusive antes de um epílogo completamente conferido. Ambos
+precisam estar selecionados, e nenhum branch pode entrar no meio dessa sequência.
+Com um único destino, o salto copiado vira E9 sem alterar o registrador escolhido,
+os argumentos ou o retorno original; com dois, conserva CMOV e JMP por registrador.
 Não aceita destinos arbitrários calculados em execução ou lidos de objetos.
 O contrato de conclusão de frames físicos já existente em APHOOKA é preservado.
+
+`TestFramedConditionalTailsKeepBothAddressesAcrossRestoration` cobre as 16
+condições, quatro pares de registradores e frames por RSP/RBP, com DIR64/ASLR.
+As regressões recusam destino ausente, entrada intermediária e restauração
+incompleta. O teste RtlVirtualUnwind confere cada fase da restauração e o
+chamador recuperado. A integração nativa executa dois wrappers próprios com
+seis argumentos, três threads e saídas normais/excepcionais: exige contagens
+distintas por destino, médias e conservação dos tempos da cadeia. Não são
+binários emitidos pelo Delphi nem certificação de compilador.
 
 A comparação Windows usa sete formas adicionais de endereço, seis argumentos,
 retornos normais, exceção real e contabilidade/tempos da cadeia. Inclui R9 como

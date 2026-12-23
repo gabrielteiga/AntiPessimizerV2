@@ -54,9 +54,12 @@ extern uint64_t APTailRegisterChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_
 extern uint64_t APTailLiteralStart(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 extern uint64_t APTailLiteralChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 extern uint64_t APTailFramedLiteral(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailFramedChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailBiasedChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 typedef uint64_t (*TailEntry)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 TailEntry tail_entries[]={APTailFramedStack,APTailIndirectStart,APTailConditionalStart,APTailFramedIndirect,APTailConditionalDirect,
- APTailR10Start,APTailRAXStart,APTailRegisterChoice,APTailLiteralStart,APTailLiteralChoice,APTailFramedLiteral,APTailR9Start};
+ APTailR10Start,APTailRAXStart,APTailRegisterChoice,APTailLiteralStart,APTailLiteralChoice,APTailFramedLiteral,APTailR9Start,
+ APTailFramedChoice,APTailBiasedChoice};
 extern uint64_t APTailRecursive(uint64_t,uint64_t),APTailRecursiveStep(uint64_t,uint64_t),APTailCatch(void);
 __attribute__((noinline)) uint64_t APTailWork(uint64_t n,uint64_t a,uint64_t b,uint64_t c,uint64_t d,uint64_t e){
  volatile uint64_t value=n;
@@ -135,6 +138,17 @@ __asm__(
  ".globl APTailFramedIndirect\n .def APTailFramedIndirect; .scl 2; .type 32; .endef\n"
  ".seh_proc APTailFramedIndirect\n APTailFramedIndirect:\n pushq %rbx\n .seh_pushreg %rbx\n subq $32,%rsp\n .seh_stackalloc 32\n .seh_endprologue\n"
  "movq %rcx,%rbx\n leaq APTailFramedRBP(%rip),%r11\n addq $32,%rsp\n popq %rbx\n jmp *%r11\n .seh_endproc\n"
+ ".globl APTailFramedChoice\n .def APTailFramedChoice; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailFramedChoice\n APTailFramedChoice:\n pushq %rbx\n .seh_pushreg %rbx\n subq $32,%rsp\n .seh_stackalloc 32\n .seh_endprologue\n"
+ "testb $1,%cl\n leaq APTailFramedRBP(%rip),%r11\n leaq APTailFramedRBPAlternative(%rip),%r10\n cmovne %r10,%r11\n"
+ "addq $32,%rsp\n popq %rbx\n jmp *%r11\n .seh_endproc\n"
+ ".globl APTailBiasedChoice\n .def APTailBiasedChoice; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailBiasedChoice\n APTailBiasedChoice:\n pushq %rbp\n .seh_pushreg %rbp\n subq $64,%rsp\n .seh_stackalloc 64\n leaq 32(%rsp),%rbp\n .seh_setframe %rbp,32\n .seh_endprologue\n"
+ "testb $1,%cl\n leaq APTailFramedRBP(%rip),%rax\n leaq APTailFramedRBPAlternative(%rip),%r10\n cmovne %r10,%rax\n"
+ "leaq 32(%rbp),%rsp\n popq %rbp\n jmp *%rax\n .seh_endproc\n"
+ ".globl APTailFramedRBPAlternative\n .def APTailFramedRBPAlternative; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailFramedRBPAlternative\n APTailFramedRBPAlternative:\n pushq %rbp\n .seh_pushreg %rbp\n subq $64,%rsp\n .seh_stackalloc 64\n leaq 32(%rsp),%rbp\n .seh_setframe %rbp,32\n .seh_endprologue\n"
+ "movq %rcx,-16(%rbp)\n movq -16(%rbp),%rcx\n leaq 32(%rbp),%rsp\n popq %rbp\n jmp APTailStart\n .seh_endproc\n"
  ".globl APTailFramedRBP\n .def APTailFramedRBP; .scl 2; .type 32; .endef\n"
  ".seh_proc APTailFramedRBP\n APTailFramedRBP:\n pushq %rbp\n .seh_pushreg %rbp\n subq $64,%rsp\n .seh_stackalloc 64\n leaq 32(%rsp),%rbp\n .seh_setframe %rbp,32\n .seh_endprologue\n"
  "movq %rcx,-16(%rbp)\n movq -16(%rbp),%rcx\n leaq 32(%rbp),%rsp\n popq %rbp\n jmp APTailStart\n .seh_endproc\n"

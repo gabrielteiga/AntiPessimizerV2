@@ -93,12 +93,13 @@ func rewriteSelectedFunction(code []byte, source, base uint64, framed bool, prol
 				if !ok || offsets[epilogue] == 0 {
 					return fail("indirect tail jump requires verified stack restoration")
 				}
-				start = offsets[epilogue] - 1
-				if instructions[start].offset < prologue {
+				// Resolve the complete assignment immediately before restoration.
+				// ADD/LEA RSP and nonvolatile POPs cannot change this volatile
+				// destination. Mark the loads, CMOV and epilogue as one sequence
+				// below so no branch can enter after an address was established.
+				targets, start = indirectTailTargets(code, source, instructions[:offsets[epilogue]], reg)
+				if len(targets) != 0 && instructions[start].offset < prologue {
 					return fail("indirect tail destination must be loaded after the prologue")
-				}
-				if target, ok := staticTailAddress(code, source, instructions[start], reg); ok {
-					targets = []uint64{target}
 				}
 			} else {
 				targets, start = indirectTailTargets(code, source, instructions, reg)
