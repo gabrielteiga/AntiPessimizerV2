@@ -39,11 +39,11 @@ não reaplicar PRs integrados. Leia AGENTS.md, README.md e docs/plan.md.
 
 ## Main conferida e entregas recentes
 
-Main integrada até **#138**, SHA `ce97ca4b9f6f6640833aaaeb82591377941efcb7`,
-árvore `5b387c63366b9f72f4c25614a41094b54af83656`, igual ao head aprovado
-`b68cb1d59cbba6ce59d50ab5e6ee0030d34a4cac`. Cinco checks passaram:
-Go51433909962, owner51433909980/51433897120. Pós-merge Go51435012720 e
-owner51435012679 aprovados. Não reaplicar #126–#138.
+Main integrada até **#139**, SHA `27f7c35986489a145c9cd1fe8898bf8b16489f64`,
+árvore `421cdb43849b25b29782243a23773140c63c6097`, igual ao head aprovado
+`c426fb1acb0113073cfb6c4ef21366874495cef7`. Cinco checks do #139 aprovados,
+Go51440855693 e owner51440859729/51440733327. Todos os checks pós-merge
+consultados passaram; obter os links atuais no remoto. Não reaplicar #126–#139.
 
 #136: nomes `_ZN` tentam bytes primeiro e unidades UTF-16 se falhar, segundo
 Length/Copy da JCL CPU64 conferida; preserva raw TD32, RVA/size e limite256.
@@ -109,7 +109,7 @@ Artefatos#132 em `/workspace/work/evidence/reference-delphi-48065499494`:
 EReadError e nested800/400/400 completos. O alocador#135 usaRTL inicializado e
 fica separado dessas26rotinas. Scopes herdados/padding#128 mantêm bytes de código.
 
-## Bloco em desenvolvimento: Move original
+## #139 entregue: Move original
 
 Branch `feat/reviewed-delphi-move`, baseada na main#138. O corpo 614bytes
 RVA98c0 recebe decoder restrito após fingerprint completo, com dez formas
@@ -120,7 +120,20 @@ Novo filho próprio sem RTL compara original/cópia/memmove em 31tamanhos×6
 alinhamentos×7layouts×2/4modos. AVX depende de CPUID/XCR0. Exige 2604/5208
 calls principais +450tails, tempos/médias completos por callback real. Buffer
 com guardas verifica sobreposição e acessos nas bordas. Artefatos próprios
-move JSON/NDJSON. Exigir CI Windows no SHA exato antes do merge.
+move JSON/NDJSON. Windows executou 5208comparações,450tails,AVX=true e métricas
+completas no head aprovado (job158957501446). CI exata/pós-merge aprovadas.
+
+## Bloco atual: tail calls com saves em memória
+
+Branch `feat/saved-register-tail-frames`, baseada na main#139. tailFrameLayout
+reusa saves primários conferidos: GPR/XMM NEAR/FAR em slots independentes,
+alinhados, dentro da alocação. Reloads precedem o epílogo ADD/LEA/POPs e nenhum
+branch pode entrar no meio. Mantém CFI original; frame pointer salvo em memória
+antes da liberação continua recusado. Um/dois destinos estáticos ou E9 direto.
+Testes RSP/RBP × NEAR/FAR ×3transferências, slots sobrepostos/bypass e Windows
+VirtualUnwind em cada reload/liberação/POP, inclusive ambas as escolhas. Alvo
+C confere RBX/RBP/XMM6 por sentinelas reais,6argumentos,3threads e exceção real.
+Exigir todos os checks no SHA exato antes de integrar; limites/protocolo iguais.
 
 ## Endurance concluída, evidência e limites
 

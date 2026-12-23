@@ -53,7 +53,7 @@ func stackFrameLayout(info []byte) (uint64, []x86asm.Reg, bool) {
 }
 
 func verifiedTailEpilogues(code, info []byte) map[int]int {
-	allocation, pops, ok := stackFrameLayout(info)
+	allocation, pops, saves, ok := tailFrameLayout(code, info)
 	if !ok {
 		return nil
 	}
@@ -104,6 +104,24 @@ func verifiedTailEpilogues(code, info []byte) map[int]int {
 				continue
 			}
 		}
+		// Memory reloads precede Windows' ADD/LEA + POP epilogue. Require
+		// every primary save in metadata order before accepting the transfer;
+		// a branch cannot enter after any of these reloads either.
+		begin -= len(saves)
+		if begin < 0 {
+			continue
+		}
+		for j, save := range saves {
+			inst := decoded[begin+j].inst
+			mem, memory := inst.Args[1].(x86asm.Mem)
+			if inst.Op != save.op || inst.Args[0] != save.reg || !memory || !savedAtOffset(mem, save.disp, 0, info[3], info[3]&15 != 0) {
+				valid = false
+				break
+			}
+		}
+		if !valid {
+			continue
+		}
 		if begin == i || decoded[begin].at < int(info[1]) {
 			continue
 		}
@@ -125,6 +143,46 @@ func verifiedTailEpilogues(code, info []byte) map[int]int {
 		}
 	}
 	return result
+}
+
+func tailFrameLayout(code, info []byte) (uint64, []x86asm.Reg, []chainedSavedRegister, bool) {
+	if validateUnwindCodes(info) != nil || validatePrologueActions(code, info) != nil {
+		return 0, nil, nil, false
+	}
+	stack, saves, ok := primarySaveLayout(code, info)
+	if !ok {
+		return 0, nil, nil, false
+	}
+	allocation, pops, ok := stackFrameLayout(stack)
+	if !ok {
+		return 0, nil, nil, false
+	}
+	registers := uint32(0)
+	for _, reg := range pops {
+		registers |= 1 << uint32(reg-x86asm.RAX)
+	}
+	slots := map[uint64]bool{}
+	for _, save := range saves {
+		width, number := uint64(8), uint32(save.reg-x86asm.RAX)
+		if save.xmm {
+			width, number = 16, uint32(save.reg-x86asm.X0)+16
+		}
+		// Reloading the frame register from memory before the stack release
+		// needs its own interrupted-unwind proof. Pushed frame pointers remain
+		// supported. Keep memory saves in independent, allocated, aligned slots.
+		if save.disp < 0 || uint64(save.disp)%width != 0 || uint64(save.disp)+width > allocation || registers&(1<<number) != 0 ||
+			info[3]&15 != 0 && save.reg == x86asm.RAX+x86asm.Reg(info[3]&15) || !alignedChainedSave(save.op, save.disp, allocation, len(pops)) {
+			return 0, nil, nil, false
+		}
+		registers |= 1 << number
+		for at := uint64(save.disp) / 8; at < (uint64(save.disp)+width)/8; at++ {
+			if slots[at] {
+				return 0, nil, nil, false
+			}
+			slots[at] = true
+		}
+	}
+	return allocation, pops, saves, true
 }
 
 func verifiedStackRelease(inst x86asm.Inst, info []byte, allocation uint64) bool {

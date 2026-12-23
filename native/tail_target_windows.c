@@ -56,10 +56,23 @@ extern uint64_t APTailLiteralChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t
 extern uint64_t APTailFramedLiteral(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 extern uint64_t APTailFramedChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 extern uint64_t APTailBiasedChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailSavedStack(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
+extern uint64_t APTailSavedChoice(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 typedef uint64_t (*TailEntry)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 TailEntry tail_entries[]={APTailFramedStack,APTailIndirectStart,APTailConditionalStart,APTailFramedIndirect,APTailConditionalDirect,
  APTailR10Start,APTailRAXStart,APTailRegisterChoice,APTailLiteralStart,APTailLiteralChoice,APTailFramedLiteral,APTailR9Start,
- APTailFramedChoice,APTailBiasedChoice};
+ APTailFramedChoice,APTailBiasedChoice,APTailSavedStack,APTailSavedChoice};
+extern uint64_t APTailCheckSaved(TailEntry,uint64_t);
+static const uint64_t __attribute__((used)) tail_saved_vector[2]={UINT64_C(0x123456789abcdef0),UINT64_C(0xfedcba9876543210)};
+__asm__(
+ ".text\n .globl APTailCheckSaved\n .def APTailCheckSaved; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailCheckSaved\n APTailCheckSaved:\n pushq %rbp\n .seh_pushreg %rbp\n pushq %rbx\n .seh_pushreg %rbx\n subq $104,%rsp\n .seh_stackalloc 104\n movdqu %xmm6,48(%rsp)\n .seh_savexmm %xmm6,48\n .seh_endprologue\n"
+ "movq %rcx,%rax\n movq %rdx,%rcx\n movl $2,%edx\n movl $3,%r8d\n movl $5,%r9d\n movq $7,32(%rsp)\n movq $11,40(%rsp)\n"
+ "movabsq $0x1122334455667788,%rbx\n movabsq $0x8877665544332211,%rbp\n movdqu tail_saved_vector(%rip),%xmm6\n call *%rax\n"
+ "movabsq $0x1122334455667788,%r10\n cmpq %r10,%rbx\n jne .Ltail_saved_bad\n movabsq $0x8877665544332211,%r10\n cmpq %r10,%rbp\n jne .Ltail_saved_bad\n"
+ "movdqu tail_saved_vector(%rip),%xmm0\n pcmpeqb %xmm6,%xmm0\n pmovmskb %xmm0,%ecx\n cmpl $65535,%ecx\n jne .Ltail_saved_bad\n jmp .Ltail_saved_done\n"
+ ".Ltail_saved_bad:\n movabsq $0xdeadbeefdeadbeef,%rax\n .Ltail_saved_done:\n movdqu 48(%rsp),%xmm6\n addq $104,%rsp\n popq %rbx\n popq %rbp\n ret\n .seh_endproc\n"
+);
 extern uint64_t APTailRecursive(uint64_t,uint64_t),APTailRecursiveStep(uint64_t,uint64_t),APTailCatch(void);
 __attribute__((noinline)) uint64_t APTailWork(uint64_t n,uint64_t a,uint64_t b,uint64_t c,uint64_t d,uint64_t e){
  volatile uint64_t value=n;
@@ -146,6 +159,13 @@ __asm__(
  ".seh_proc APTailBiasedChoice\n APTailBiasedChoice:\n pushq %rbp\n .seh_pushreg %rbp\n subq $64,%rsp\n .seh_stackalloc 64\n leaq 32(%rsp),%rbp\n .seh_setframe %rbp,32\n .seh_endprologue\n"
  "testb $1,%cl\n leaq APTailFramedRBP(%rip),%rax\n leaq APTailFramedRBPAlternative(%rip),%r10\n cmovne %r10,%rax\n"
  "leaq 32(%rbp),%rsp\n popq %rbp\n jmp *%rax\n .seh_endproc\n"
+ ".globl APTailSavedStack\n .def APTailSavedStack; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailSavedStack\n APTailSavedStack:\n subq $72,%rsp\n .seh_stackalloc 72\n movq %rbx,48(%rsp)\n .seh_savereg %rbx,48\n movdqu %xmm6,32(%rsp)\n .seh_savexmm %xmm6,32\n .seh_endprologue\n"
+ "movl $7,%ebx\n pxor %xmm6,%xmm6\n leaq APTailFramedRBP(%rip),%r11\n movdqu 32(%rsp),%xmm6\n movq 48(%rsp),%rbx\n addq $72,%rsp\n jmp *%r11\n .seh_endproc\n"
+ ".globl APTailSavedChoice\n .def APTailSavedChoice; .scl 2; .type 32; .endef\n"
+ ".seh_proc APTailSavedChoice\n APTailSavedChoice:\n pushq %rbp\n .seh_pushreg %rbp\n subq $64,%rsp\n .seh_stackalloc 64\n leaq 32(%rsp),%rbp\n .seh_setframe %rbp,32\n movq %rbx,16(%rbp)\n .seh_savereg %rbx,48\n movdqu %xmm6,(%rbp)\n .seh_savexmm %xmm6,32\n .seh_endprologue\n"
+ "movl $7,%ebx\n pxor %xmm6,%xmm6\n testb $1,%cl\n leaq APTailFramedRBP(%rip),%r11\n leaq APTailFramedRBPAlternative(%rip),%r10\n cmovne %r10,%r11\n"
+ "movdqu (%rbp),%xmm6\n movq 16(%rbp),%rbx\n leaq 32(%rbp),%rsp\n popq %rbp\n jmp *%r11\n .seh_endproc\n"
  ".globl APTailFramedRBPAlternative\n .def APTailFramedRBPAlternative; .scl 2; .type 32; .endef\n"
  ".seh_proc APTailFramedRBPAlternative\n APTailFramedRBPAlternative:\n pushq %rbp\n .seh_pushreg %rbp\n subq $64,%rsp\n .seh_stackalloc 64\n leaq 32(%rsp),%rbp\n .seh_setframe %rbp,32\n .seh_endprologue\n"
  "movq %rcx,-16(%rbp)\n movq -16(%rbp),%rcx\n leaq 32(%rbp),%rsp\n popq %rbp\n jmp APTailStart\n .seh_endproc\n"
@@ -197,7 +217,7 @@ static DWORD WINAPI worker(void *unused){
   }
   if(tail_indirect_mode>=8 && tail_indirect_mode<=10 && APTailAbsoluteAddress()!=(uint64_t)(uintptr_t)APTailMiddle)return 8;
   uint64_t result;
-  result=tail_entries[tail_indirect_mode](i+10,2,3,5,7,11);
+  result=tail_indirect_mode>=14?APTailCheckSaved(tail_entries[tail_indirect_mode],i+10):tail_entries[tail_indirect_mode](i+10,2,3,5,7,11);
   uint64_t expected=tail_indirect_mode==11?(uint64_t)i+36+(uint64_t)(uintptr_t)APTailMiddle:(uint64_t)i+41;
   if(result!=expected)return 2;
  }
