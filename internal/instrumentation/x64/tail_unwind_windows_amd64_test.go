@@ -102,16 +102,29 @@ func TestNativeTailEpiloguesVirtualUnwindRestoresCaller(t *testing.T) {
 			binary.LittleEndian.PutUint64(word[:], saved)
 			write(original-8, word[:])
 			unwind := windows.NewLazySystemDLL("ntdll.dll").NewProc("RtlVirtualUnwind")
+			type unwindPhase struct{ offset, step int }
+			var phases []unwindPhase
 			for i, offset := range c.phases {
+				if len(c.literals) == 2 && i != 0 {
+					offset += 6 // Jcc after CMOV dispatches before either restoration.
+				}
+				phases = append(phases, unwindPhase{offset, i})
+			}
+			if len(c.literals) == 2 {
+				secondary := phases[3].offset + 5
+				phases = append(phases, unwindPhase{phases[1].offset - 6, 0}, unwindPhase{secondary, 1}, unwindPhase{secondary + 4, 2}, unwindPhase{secondary + 5, 3})
+			}
+			for _, phase := range phases {
+				offset := phase.offset
 				sp := original - uintptr(c.depth)
 				reg := uint64(0xdeadbeef)
 				if c.reg == 160 {
 					reg = uint64(sp + 32)
 				}
-				if i == 2 {
+				if phase.step == 2 {
 					sp = original - 8
 				}
-				if i == 3 {
+				if phase.step == 3 {
 					sp = original
 					reg = saved
 				}

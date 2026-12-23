@@ -1031,8 +1031,11 @@ O planejador conserva a restauração e o valor de R11 e emite um salto direto
 ao destino. Ramos precisam executar tanto a atribuição quanto a restauração.
 A escolha entre dois alvos com CMOV também pode preceder esse epílogo.
 As duas cargas e o CMOV precisam estar depois do prólogo e imediatamente
-antes da restauração. O salto conserva o registrador volátil escolhido;
-ADD/LEA RSP e os POPs não voláteis conferidos preservam seu valor. Ramos para
+antes da restauração. A cópia preserva o CMOV e seu registrador escolhido e
+acrescenta Jcc pelas mesmas flags, antes de dois epílogos ADD/LEA e POPs
+idênticos que terminam em E9 aos destinos selecionados. Windows unwind v1
+não reconhece JMP por registrador depois dos POPs; manter esse salto causaria
+uma segunda restauração do frame já retirado. Ramos para
 o meio das cargas, o CMOV ou qualquer parte da restauração são recusados.
 
 O teste Windows executa o EXE baseline e a captura instrumentada em três
@@ -1166,12 +1169,16 @@ relativo a RIP ou MOV com literal. Um par de cargas e CMOV pode escolher entre
 dois destinos, inclusive antes de um epílogo completamente conferido. Ambos
 precisam estar selecionados, e nenhum branch pode entrar no meio dessa sequência.
 Com um único destino, o salto copiado vira E9 sem alterar o registrador escolhido,
-os argumentos ou o retorno original; com dois, conserva CMOV e JMP por registrador.
+os argumentos ou o retorno original; com dois e sem frame, conserva CMOV e JMP
+por registrador. Com frame, o Jcc anterior aos dois epílogos preserva a escolha
+e o registrador, com saltos diretos reconhecidos pelo unwinder.
 Não aceita destinos arbitrários calculados em execução ou lidos de objetos.
 O contrato de conclusão de frames físicos já existente em APHOOKA é preservado.
 
 `TestFramedConditionalTailsKeepBothAddressesAcrossRestoration` cobre as 16
 condições, quatro pares de registradores e frames por RSP/RBP, com DIR64/ASLR.
+O oráculo Linux executa 1.152 comparações original/cópia por `ms_abi`, com
+modelos de CMP para todas as condições e seis argumentos; isso não valida SEH.
 As regressões recusam destino ausente, entrada intermediária e restauração
 incompleta. O teste RtlVirtualUnwind confere cada fase da restauração e o
 chamador recuperado. A integração nativa executa dois wrappers próprios com

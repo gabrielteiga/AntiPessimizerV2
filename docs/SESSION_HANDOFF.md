@@ -59,6 +59,11 @@ nativo existente; não muda limites ou protocolo. Testes portáveis cobrem
 16 condições × 4 pares × 2 frames, DIR64/ASLR e rejeições. Testes Windows
 cobrem RtlVirtualUnwind em cada fase e duas escolhas com três threads,
 seis argumentos, contagens, médias, tempos inclusivos/exclusivos e exceção real.
+O primeiro candidato foi recusado no Windows: JMP reg depois dos POPs não é
+epílogo reconhecido por unwind v1. A correção conserva CMOV/registrador e usa
+Jcc antes de dois epílogos idênticos terminados em E9. O teste mantém a cobrança
+de SP/PC/GPR em ambos os epílogos e no dispatch. O oráculo CPU Linux acrescenta
+1.152 comparações original/cópia, todas as condições e seis argumentos.
 Consultar PR/checks do SHA atual antes de integrar; não confundir esses alvos
 próprios C/assembly com emissão Delphi. Suíte Go/race, vet e cross-vet/build
 Windows passaram localmente; a execução Windows continua sendo gate obrigatório.

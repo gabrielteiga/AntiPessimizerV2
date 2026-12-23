@@ -64,9 +64,22 @@ func TestFramedConditionalTailsKeepBothAddressesAcrossRestoration(t *testing.T) 
 					t.Fatal("framed conditional transfer rejected", biased, pair, condition, err)
 				}
 				body := plan.Image[plan.BodyRVA:plan.Functions[1].End]
-				if len(plan.TailTargets) != 2 || plan.TailTargets[0] != 0x1080 || plan.TailTargets[1] != 0x10a0 || !bytes.Equal(body[epilogue:], code[epilogue:]) ||
+				if len(plan.TailTargets) != 2 || plan.TailTargets[0] != 0x1080 || plan.TailTargets[1] != 0x10a0 ||
 					binary.LittleEndian.Uint64(plan.Source[literals[0]:]) != 0x150001080 || binary.LittleEndian.Uint64(plan.Source[literals[1]:]) != 0x1500010a0 {
 					t.Fatal("transfer lost destinations, ASLR or epilogue", plan.TailTargets)
+				}
+				// Both epilogues must end in a direct E9 that Windows v1 can
+				// unwind. JMP reg after POP would apply the frame a second time.
+				firstJump, secondJump := epilogue+11, epilogue+21
+				if !bytes.Equal(body[epilogue-4:epilogue], code[epilogue-4:epilogue]) || body[epilogue] != 0x0f || body[epilogue+1] != 0x80|condition ||
+					int64(epilogue+6)+int64(int32(binary.LittleEndian.Uint32(body[epilogue+2:]))) != int64(firstJump+5) {
+					t.Fatal("conditional dispatch changed flags or selected register", body)
+				}
+				for i, jump := range []int{firstJump, secondJump} {
+					destination := int64(0x150180000+uint64(plan.BodyRVA)+uint64(jump+5)) + int64(int32(binary.LittleEndian.Uint32(body[jump+1:])))
+					if !bytes.Equal(body[jump-5:jump], code[epilogue:epilogue+5]) || body[jump] != 0xe9 || destination != 0x150001080+int64(i)*0x20 {
+						t.Fatal("conditional epilogue changed caller or destination", body)
+					}
 				}
 				for _, selection := range [][]uint32{nil, {0x1080}, {0x10a0}, {0x1080, 0x10a1}} {
 					if _, err := p.BuildSelectedFunction(peLeafRVA, uint32(len(code)), 0x150000000, 0x150180000, 0x150300000, 0x150300100, 0x150300200, 1, selection); !errors.Is(err, ErrUnsupported) {
